@@ -2,7 +2,8 @@
 
 // A null operand never becomes an implicit zero in a complete total.
 const format = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 2 });
-const cash = x => x == null ? "Unknown" : "KSh " + format.format(x);
+let worksheetCurrency = "KSh";
+const cash = x => x == null ? "Unknown" : worksheetCurrency + " " + format.format(x);
 const pct = x => x == null ? "Unknown" : format.format(x) + "%";
 const complete = values => values.every(x => x != null);
 const sum = values => values.reduce((a, b) => a + (b ?? 0), 0);
@@ -111,7 +112,25 @@ function initSheet(sheet) {
   const key = input => input.dataset.key;
   const blank = input => input.value === "" && !input.validity.badInput;
   const values = group => Object.fromEntries(group.map(input => [key(input), input.value]));
+  const currencySelect = document.getElementById("worksheet-currency");
+  function displayCurrency() {
+    if (!currencySelect) return;
+    worksheetCurrency = currencySelect.value;
+    for (const node of sheet.querySelectorAll("label, p")) {
+      for (const text of node.childNodes) {
+        if (text.nodeType === Node.TEXT_NODE) text.textContent = text.textContent.replace(/\b(KSh|ETB|USD|SOS)\b/g, worksheetCurrency);
+      }
+    }
+    for (const field of sheet.querySelectorAll("[aria-label]")) {
+      field.setAttribute("aria-label",field.getAttribute("aria-label").replace(/\b(KSh|ETB|USD|SOS)\b/g, worksheetCurrency));
+    }
+    invalidate();
+  }
   let snapshot;
+  if (currencySelect) {
+    currencySelect.addEventListener("change", displayCurrency);
+    displayCurrency();
+  }
   form.hidden = false;
   form.noValidate = true;
   function invalidate() {
@@ -142,6 +161,7 @@ function initSheet(sheet) {
     const inputs = active.map(parse);
     const results = inputs.map(calculators[tool]);
     snapshot = { version: 1, tool, inputs: active.map(values) };
+    if (worksheetCurrency !== "KSh") Object.assign(snapshot,{version: 2, currency: worksheetCurrency});
     append(report, "h2", results.length === 2 ? "Side by side" : "Your estimate");
     const table = append(report, "table", "");
     function row(title, cells, header = false) {
@@ -197,7 +217,8 @@ function initSheet(sheet) {
     try {
       if (selected.size > 32000) throw Error();
       const data = JSON.parse(await selected.text());
-      if (data?.version !== 1 || data.tool !== tool || !Array.isArray(data.inputs) ||
+      const loadedCurrency = data?.version === 1 ? "KSh" : data?.currency;
+      if (!(data?.version === 1 || (currencySelect && data?.version === 2 && ["USD","ETB","SOS"].includes(loadedCurrency))) || data.tool !== tool || !Array.isArray(data.inputs) ||
           !data.inputs.length || data.inputs.length > groups.length) throw Error();
       // Verify the entire file on detached controls before replacing any work.
       const draft = data.inputs.map((record, i) => {
@@ -214,10 +235,14 @@ function initSheet(sheet) {
         return copy;
       });
       form.reset();
+      if (currencySelect) {
+        currencySelect.value = loadedCurrency;
+        displayCurrency();
+      }
       draft.forEach((group, i) => group.forEach((field, j) => { groups[i][j].value = field.value; }));
       calculate();
     } catch {
-      issue.textContent = "Cannot import. Choose a valid version 1 JSON export from this calculator.";
+      issue.textContent = "Cannot import. Choose a valid JSON export from this calculator.";
     }
   };
 }

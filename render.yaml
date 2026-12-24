@@ -1,0 +1,19 @@
+# Candidate informational service only. Do not apply until free plan and use terms are cleared.
+services:
+  - type: web
+    name: piik-information
+    runtime: node
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci --omit=dev --no-fund --no-audit
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.1"
+      - key: ORIGIN
+        sync: false
+      - key: STAGE
+        value: public
+      - key: PUBLIC_RELEASE
+        value: "no"

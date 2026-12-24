@@ -121,4 +121,3 @@ create policy history on audit for select using(staff());
 create policy audit_write on audit for insert with check(true);
 revoke execute on all functions in schema piik from public;
 grant execute on all functions in schema piik to piik_api;
-
