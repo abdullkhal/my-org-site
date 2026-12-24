@@ -1,0 +1,56 @@
+# V6 validation record
+
+24 December 2026 UTC · Application revision `f7e5859` · Branch `piik-v6-marketplace` · Private synthetic deployment only
+
+## Baseline and design decisions
+
+The starting checkout was `9ac2d2b`, behind origin/main. The development branch was fast-forwarded to the clean V5 main revision `c79bbd3`. A Git bundle of that revision was created and verified in the workspace. The separate project-003 work was inspected without merging its divergent build scripts. Its two-item RSS feed was retained. No AGENTS.md applied on main. The live domain could not be independently compared because the network proxy returned 403 on CONNECT, including on retry. The previous source and validation workflows exist. Their production smoke targets main. The new branch leaves CNAME unchanged.
+
+V5 had seven working worksheets, the register and professional role finder, editorial pages, guided checks, a dated catalogue, zero directory profiles, seven disabled monitoring candidates and no operating marketplace backend. Public HTML remains an independent rollback input. The V6 service wraps it, provides a new homepage, replaces old policy and about routes, preserves useful anchors and uses server-rendered forms and PostgreSQL for all account state.
+
+The stack is one Node 24 Express process and PostgreSQL plus managed-auth-compatible Supabase Auth. Application sessions are opaque 12-hour HttpOnly cookies stored as hashes, Secure and host-only outside loopback. All writes check Origin. HTML escapes dynamic strings. Password handling is delegated to GoTrue. Identity and business transactions assume different database roles with transaction-local settings. The runtime login is non-inheriting, non-superuser and has no bypass-RLS attribute. The server is trusted to assign identity and staff context. Never provide its connection string to a client or expose arbitrary SQL/RPC access. Database owners and the trusted backend remain privileged. PostgreSQL stores re-encoded images under the same row policies as posts, avoiding public object buckets and orphaned signed links.
+
+## Executed here
+
+| Check | Outcome | What it establishes |
+| --- | --- | --- |
+| V6 integration suite against two isolated Docker stacks | 17 passed, 0 failed, 0 skipped | Supabase signup, separate mailbox proof, duplicate rejection, session binding and sign-out, code delivery to Mailpit, password reset, admin MFA and replay rejection, revocation, draft privacy, file signature and size checks, EXIF removal, edits, review, expiry, deletion, aliases, commercial calculations, customer routing, work notes, offers, team separation, reports, blocks, import rights, withdrawal, quota races and restricted access. |
+| Database inspection | Passed | RLS enabled on every application table. Authentication role cannot read conversations. Application role cannot read the account directory. Direct runtime login lacks schema usage until role assumption. |
+| Chromium V6 | One full scenario passed, 0 failures | Signup via keyboard and forms, real local mail code, listing creation and upload, submission, private draft QR suppression, owned page export, genuine QR decode to the exact public route. The browser fixture is promoted by isolated SQL. The separate integration suite exercises approval through the protected moderator endpoint. |
+| Accessibility and layout | 20 axe scans, 0 detected tagged violations. 120 page-width checks, 0 overflows. | WCAG A/AA tags through 2.2 on selected pages at narrow width. Responsive checks at 320, 360, 390, 768, 1024 and 1440. Reduced motion, skip focus, country switch and a Chromium visual viewport scale of 2 also exercised. This does not certify accessibility or every browser. |
+| Local Studio and preferences | Passed | A mobile 1080 × 1920 PNG, single-page PDF and desktop 1080 × 1080 QR poster downloaded. Anonymous file handling produced no uploads. Same-origin browser blob reads were distinguished from network requests. Allow and decline preferences persisted correctly. |
+| Rendered link crawl | Private QA 165 URLs and 164 fragments, information-only 132 URLs and 132 fragments, zero problems in each | Crawled local URLs and anchors with a screen for selected obsolete development copy. External endpoints remain unverified. |
+| Source and legacy checks | 14 Python tests, 0 failures. 31 generated pages, source review, catalogue, sitemap and 34-page internal link validation passed. | Includes strict CBK record chronology, units, threshold, stale output and monitor failure behaviour. No live publication. |
+| Original V5 test suites | 475 checks passed across seven suites | Publication 115, imagery 50, Phase 2 113, review links 18, official hub 52, integration preparation 37, worksheets 90. Historical Formspree checks use test doubles. They do not establish live delivery. |
+| V5 worksheets under the V6 server | 90 checks passed | Zero-interest loan 1,200,000 over 12 months returns 100,000 per month. Yield 25,000 monthly on 5,000,000 is 6%. The known commercial example gives 185,000. Blank goodwill remains unknown. One hectare converts to 10,000 m². File round trip, print and offline behaviour checked. |
+| Mobile lab | One 390 px Chromium run per mode with 150 ms latency, 200,000 B/s down and 80,000 B/s up | LCP 1.244 s and CLS 0.0047 private. LCP 1.144 s and CLS 0.0050 information-only. Approximately 444 KB subresource transfer in this run. No field data or INP claim. |
+| Clean production installation | Passed | Extracted Git archive, installed locked runtime dependencies without dev packages and started `npm start`. Healthy with accounts false. Same 132-page/asset checks and fragment crawl passed. |
+| Dependency and backup checks | npm audit found 0 known findings. Encrypted restore passed. | PostgreSQL custom dump, AES-256 GnuPG encryption and restore to a fresh empty database matched Auth and application counts, 5 migration records, 73,206 photo bytes and 35 policies. This was a local synthetic restore with existing cluster roles. Hosted Auth restore, container CVEs and an independent penetration audit were not verified. |
+
+The first HTTP test expected a 401 on a browser redirect. It now verifies the sign-in destination. Browser testing then detected a genuine null Origin on same-site POST under an overly restrictive referrer policy. The fixed policy preserves same-origin submissions and protects external referrers. A split mobile tab, legacy logo style conflict and outdated sources anchor were corrected before the final runs.
+
+## Coverage and outstanding work
+
+| Area | Available in private staging | Still limited or gated |
+| --- | --- | --- |
+| Discovery | KE, ET, SO selectors, aliases, country, currency, period, category, price, amenity, size and bedroom filters, pagination, compare up to four, favourites and saved searches. | Initial city list and English copy only. No verified location-specific price feed, translated interface or automatic exchange rates. |
+| Accounts and teams | Immediate access, versioned consent, independent mailbox check, role selection, password and profile changes, revoke all, data export and deletion, invitation secrets bound to confirmed email, owner transfer and removal. | Hosted SMTP, Turnstile, identity-provider disaster recovery and processor controls require real provider verification. Recovery is restricted to confirmed mailboxes. No social sign-in, direct address reassignment or account merging. Resolve conflicting unconfirmed registrations under human review. |
+| Listings and verification | Photos, ordering, declarations, drafts, publication review, changes, renewal, pause, sold/let, removal, portfolio/profile slugs, check request and dated scoped outcomes. First publications are reviewed, with repeat eligible listing sampling. | Evidence is a private reference, not document collection. No automatic claims, transfers of external listings, certification or statutory verification. Scope checks need an independent reviewer. |
+| Requests, CRM, community | Private linked offers, fit and cost comparison, shortlists, interest decisions, conversations and unread counts, stages, manual leads, CSV sanitisation, notes, reminders and appointments, agency assignment, discussion moderation, appeals and mutual blocking. | Offers require a matching published listing. No standalone bid flow, automatic broadcasts, provider calendar sync or email alerts. Agency-wide membership provides shared access inside an agency. No per-department silos. |
+| Studio and public information | Browser-local photo and logo, layouts, branding, status images, caption, PDF, cards, QR, catalogue print, V5 tools plus investment, cash flow, ownership comparison, off-plan, renovation, conversion, approval checklists, Weekly, Watch, RSS and policy hub. | Native share availability depends on device. No external share was sent. No paid or hosted AI, automated translations or unsourced financial assumptions. |
+| Operations | Moderation and evidence queues, reporting, appeals, source permissions, suspension, audit, cleanup on demand, entitlement caps, database and image usage, submission and reply counts. | No general analytics third party, cohort or referral attribution. No end-to-end legal approval, regional regulator confirmation, hosted observability, always-on schedule or production mail tests. No public activation. |
+
+## Reproduce
+
+Run `npm run verify` on a disposable Docker-capable computer with Chromium. Run `npm run lab` with both local 3000 and information-only 3200 online. The legacy browser scripts in tests/ require the original static inputs. For their separate test use a fresh isolated code-only Git archive with no environment files, test reports or database contents. Never point a static server at a working checkout containing secrets.
+
+```sh
+python3 scripts/build-site.py --check
+python3 scripts/render-source-review.py --check
+python3 scripts/check-links.py
+python3 -m unittest discover -s tests -p 'test_*.py'
+npm audit
+git diff --check c79bbd3
+```
+
+Repeat hosted delivery, market isolation, restore, quota degradation and rollback under actual free account settings before enabling customers. Fail any release with open critical or high findings.

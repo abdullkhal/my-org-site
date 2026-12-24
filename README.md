@@ -1,37 +1,29 @@
-# PIIK Kenya
+# PIIK V6
 
-An independent static property verification and intelligence site. Find professional guidance, calculate costs, compare premises, review sources and use PIIK Check. See [V5 operations](docs/v5.md) and the [cost register](docs/zero-cost.md). The Knowledge Centre contains practical guides, including buying property from overseas.
+The Node service in [market](market) provides the marketplace, private CRM, Marketing Studio, local worksheets and editorial services. The original static publication remains available in the repository for rollback. Use the application server to see V6.
 
-## Develop and test
+## Run
 
-Use the existing isolated checkout at `/workspace/my-org-site`. Run the server in a persistent terminal.
-
-```sh
-python3 -m http.server 3000 --bind 0.0.0.0
-```
-
-There is no dependency installation for serving the site. The browser checks use Node.js, Playwright and Chromium. The cloud provides all three. The environment variables `PIIK_TEST_URL`, `PIIK_CHROMIUM` and `PIIK_TEST_OUTPUT` override the defaults. Set `PIIK_AXE_PATH` to an installed axe-core script to run the accessibility audit.
+Node 24 and Docker Compose v2 are required for the isolated full stack.
 
 ```sh
-python3 scripts/build-site.py --check
-python3 scripts/check-links.py
-python3 scripts/render-source-review.py --check
-python3 -m unittest discover -s tests -p 'test_*.py'
-node --check app.js
-node --check editorial.js
-node tests/site.cjs
-node tests/imagery.cjs
-node tests/phase2.cjs
-node tests/review-links.cjs
-node tests/official-hub.cjs
-node tests/integration-preparation.cjs
-node tests/tools.cjs
+npm ci --no-fund --no-audit
+npm run dev
 ```
 
-## Maintain and publish
+Open http://127.0.0.1:3000 inside the computer. Mailpit captures test email on http://127.0.0.1:8025. Use fictitious .test addresses. All local credentials are generated, ignored by Git and separate from disposable QA. Stop the web server with Ctrl+C. Keep volumes when stopping the services with `docker compose --env-file .env.local -p piik_local stop`.
 
-Edit source templates in `site/` and reviewed content in `data/`. Regenerate the site and sitemap with `python3 scripts/build-site.py`. For changes to the verification register, also run `python3 scripts/render-source-review.py`. Commit the inputs and the generated output together. See [editorial operations](docs/editorial-operations.md) for data review, automation, publication and rollback.
+With only Node dependencies installed and external secrets absent, `npm start` serves the fail-closed information and tools build. Never expose the staging containers or serve the repository root over HTTP. The original V5 static tests must run from a clean code-only archive.
 
-The public site uses no analytics, payment service, registration or enquiry endpoint. Keep credentials, customer records and sensitive editorial drafts outside this public repository. The disabled prototypes and QA fixtures are for synthetic data only.
+## Validate and operate
 
-Generate a local review ZIP with `python3 scripts/package-preview.py /tmp/piik-preview`. The previous design remains available in Git history at `f441124606e73e1ee44197981236fc130ce3957d`. Editorial image source notes are in [the image credits](credits.html).
+- [Founder operations, release and rollback](docs/v6-operations.md)
+- [Coverage, known gaps and reproducible tests](docs/v6-qa.md)
+- [Costs, limits and licences](docs/zero-cost.md)
+- [Sources and permission workflow](docs/v6-sources.md)
+- [Configuration without secrets](.env.example)
+- [Ordered migrations](market/sql)
+
+Run `npm run verify` on a disposable QA setup. It resets only the test application tables, runs real services, browser tests, internal link checks and the encrypted restore exercise. It requires Python 3, Chromium, GnuPG, OpenSSL, curl, Docker and Bash. Set PIIK_CHROMIUM for a non-default executable. Keep production credentials out of local shells and CI. QA recordings belong outside Git.
+
+Continue editing the original editorial templates in site/ and reviewed JSON in data/. Regenerate the static inputs with `python3 scripts/build-site.py` and the register with `python3 scripts/render-source-review.py`. Retain both inputs and generated pages. See [editorial operations](docs/editorial-operations.md) and [V5 contracts](docs/v5.md). Historic deployment instructions in older documents do not activate V6.
