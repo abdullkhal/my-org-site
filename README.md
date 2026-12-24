@@ -1,6 +1,6 @@
 # PIIK Kenya
 
-An independent static property verification and intelligence site. The four primary services are PIIK Check, PIIK Directory, PIIK Weekly and PIIK Watch. The Knowledge Centre contains practical guides, including buying property from overseas.
+An independent static property verification and intelligence site. Find professional guidance, calculate costs, compare premises, review sources and use PIIK Check. See [V5 operations](docs/v5.md) and the [cost register](docs/zero-cost.md). The Knowledge Centre contains practical guides, including buying property from overseas.
 
 ## Develop and test
 
@@ -25,6 +25,7 @@ node tests/phase2.cjs
 node tests/review-links.cjs
 node tests/official-hub.cjs
 node tests/integration-preparation.cjs
+node tests/tools.cjs
 ```
 
 ## Maintain and publish

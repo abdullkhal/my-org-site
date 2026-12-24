@@ -68,3 +68,28 @@ class SourceMonitorTests(unittest.TestCase):
                 self.assertEqual(json.loads(baseline.read_text()), {"one": "same-hash", "two": "same-hash"})
                 monitor.main()
                 self.assertEqual(json.loads(report.read_text())["review_candidates"], [])
+
+    def test_restrict_automated_access(self):
+        with self.assertRaises(ValueError):
+            monitor.request("https://example.invalid/")
+        for url in ("https://127.0.0.1/", "https://[::1]/", "https://user:password@example.invalid/"):
+            with patch.object(monitor, "APPROVED", {url}), self.assertRaises(ValueError):
+                monitor.request(url)
+
+    def test_timeout_preserves_observation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "data").mkdir()
+            record = dict(id="fixture", url="https://example.invalid/", enabled=True)
+            (root / "data/monitoring.json").write_text(json.dumps({"sources": [record]}))
+            baseline = root / "fingerprints.json"
+            with patch.object(monitor, "ROOT", root), patch.object(monitor, "official_links", return_value=[]), patch.object(
+                monitor, "snapshot", side_effect=["digest", TimeoutError()]
+            ), patch("sys.argv", ["monitor", "--output", tmp, "--baseline", str(baseline)]), redirect_stdout(StringIO()):
+                monitor.main()
+                with self.assertRaises(SystemExit):
+                    monitor.main()
+                state = json.loads((root / "observations.json").read_text())["fixture"]
+                self.assertEqual(state["status"], "inconclusive")
+                self.assertTrue(state["last_success"])
+                self.assertEqual(json.loads(baseline.read_text())["fixture"], "digest")

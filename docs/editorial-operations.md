@@ -14,7 +14,7 @@ Use a development branch for reviewed changes. GitHub Pages publishes the static
 
 **Review public sources** runs Tuesday and Friday, runs after relevant updates on main, and can also be started manually from GitHub Actions. Download the `piik-source-review` artifact and read `review-queue.json`. A new fingerprint is a review lead and may only reflect a navigation or layout change. Source failures and broken links are recorded in the run log and artifact. Access refusals, unsupported HEAD requests and redirects are inconclusive and should be checked separately. Identical text candidates are deduplicated within each run.
 
-`data/monitoring.json` is the source allowlist. The initial candidates are disabled pending live access and permission checks. The workflow still checks links already in the verification hub. It does not follow redirects or scrape search results, use authenticated endpoints, or publish data. Browser-local search and filtering send no searches to a server.
+`data/monitoring.json` is the source allowlist. The initial candidates are disabled pending live access and permission checks. Only separately approved monitor URLs are eligible for health probes. See [V5 operations](v5.md). It does not follow redirects or scrape search results, use authenticated endpoints, or publish data. Browser-local search and filtering send no searches to a server.
 
 ## Current content and watch list
 

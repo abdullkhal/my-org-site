@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: piik-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -48,11 +52,13 @@ jobs:
           node tests/phase2.cjs
           node tests/review-links.cjs
           node tests/official-hub.cjs
+          node tests/tools.cjs
       - name: Archive browser evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: piik-browser-checks
+          retention-days: 1
           path: |
             ${{ runner.temp }}/piik-test-output
             ${{ runner.temp }}/piik-server.log
@@ -75,17 +81,23 @@ jobs:
             if curl --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 10 \
                 --fail --silent --show-error --location "$base/" -o "$response" &&
                 cmp --silent index.html "$response"; then
-              for path in verify.html directory.html weekly.html watch.html knowledge.html sitemap.xml; do
-                curl --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 10 \
-                  --fail --silent --show-error --location "$base/$path" -o "$response"
-                cmp "$path" "$response"
+              matched=true
+              for path in verify.html directory.html weekly.html watch.html knowledge.html tools.html premises.html mortgage.html rent.html yield.html area.html construction.html purchase.html updates.html tools.js editorial.css editorial.js sitemap.xml; do
+                if ! curl --proto '=https' --proto-redir '=https' --connect-timeout 5 --max-time 10 \
+                  --fail --silent --show-error --location "$base/$path" -o "$response" ||
+                    ! cmp "$path" "$response"; then
+                  matched=false
+                  break
+                fi
                 echo "Verified $base/$path"
               done
-              echo "Verified homepage and service pages from $GITHUB_SHA"
-              exit 0
+              if [ "$matched" = true ]; then
+                echo "Verified homepage and service pages from $GITHUB_SHA"
+                exit 0
+              fi
             fi
             echo "Deployment or CDN propagation pending (attempt $attempt)"
             sleep 10
           done
-          echo "::error::The public homepage did not match the release"
+          echo "::error::Public files did not match the release"
           exit 1

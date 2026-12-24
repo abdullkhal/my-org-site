@@ -54,8 +54,8 @@ async function main() {
       }
     }
     check((await page.locator("h1").innerText()).replace(/\s+/g, " ") === "Know before you commit.", "approved homepage headline");
-    check(await page.locator(".service-grid a").count() === 4, "four primary services");
-    check(await page.locator("#main-navigation a").count() === 6, "six primary navigation destinations");
+    check(await page.locator(".service-grid a").count() === 5, "five primary tasks");
+    check(await page.locator("#main-navigation a").count() === 7, "seven primary navigation destinations");
     const imageBytes = await page.evaluate(() => performance.getEntriesByType("resource")
       .filter(entry => new URL(entry.name).pathname.endsWith(".webp"))
       .reduce((sum, entry) => sum + entry.encodedBodySize, 0));

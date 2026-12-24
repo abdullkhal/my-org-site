@@ -1955,7 +1955,7 @@ textarea {
   .check-actions,
   .check-section > .container > .section-heading,
   .check-section .limitation,
-  main > section:not(.check-section) {
+  body:has(.check-section) main > section:not(.check-section) {
     display: none !important;
   }
   .container {

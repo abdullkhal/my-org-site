@@ -44,6 +44,11 @@ for (const tools of document.querySelectorAll("[data-filter]")) {
   }));
   const update = () => {
     const terms = normalize(query.value).split(/\s+/).filter(Boolean);
+    if (tools.dataset.filter === "roles" || tools.dataset.filter === "site-search") {
+      const filler = new Set("i need an a for the in to find looking who can help me with my".split(" "));
+      const words = terms.map(term => term.replace(/[.,?!]/g, "")).filter(term => !filler.has(term));
+      if (words.length) terms.splice(0, terms.length, ...words);
+    }
     let matches = 0;
     for (const { card, text } of searchable) {
       const visible = terms.every((term) => text.includes(term)) &&
@@ -75,4 +80,11 @@ for (const button of document.querySelectorAll("[data-copy]")) {
       status.textContent = "Copy the address from your browser’s address bar.";
     }
   });
+}
+
+for (const note of document.querySelectorAll("[data-due]")) {
+  if (note.dataset.due <= new Date().toISOString().slice(0, 10)) {
+    note.textContent = "Needs review · due " + note.dataset.due;
+    note.classList.add("overdue");
+  }
 }

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Build and validate the PIIK Kenya static publication."""
 import argparse
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from worksheets import TOOLS, worksheet
+from catalogue import catalogue
 import base64
 from datetime import date
 import hashlib
 from html import escape as h
 import json
-from pathlib import Path
 import re
 from urllib.parse import quote, urlsplit
 import xml.etree.ElementTree as ET
@@ -14,10 +18,10 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 ORIGIN = "https://piikkenya.com/"
 NAV = [
-    ("Home", "index.html"), ("Verify", "verify.html"), ("Directory", "directory.html"),
+    ("Home", "index.html"), ("Tools", "tools.html"), ("Verify", "verify.html"), ("Directory", "directory.html"),
     ("Property News", "weekly.html"), ("Alerts", "watch.html"), ("Knowledge", "knowledge.html"),
 ]
-INTRO = "Kenya's independent property verification and intelligence hub. Access official resources, discover property professionals and stay informed."
+INTRO = "Understand property costs across Kenya. Compare premises, find the right professional and check official sources before you pay."
 
 
 def read(name, key):
@@ -140,6 +144,8 @@ def page(path, title, description, body, *, section=None, image_key="skyline", s
 
 
 ICONS = {
+    "tools": '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 17h2m4 0h2"/>',
+    "premises": '<path d="M3 10h18l-3-6H6zM5 10v10h14V10M9 20v-6h6v6"/>',
     "arrow": '<path d="M6 18 18 6M8 6h10v10"/>',
     "search": '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>',
     "verify": '<path d="M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
@@ -159,6 +165,13 @@ ASSETS = {
     "land": {"widths": [640, 1024], "alt": "AI-generated illustration of land and access roads in Kenya"},
     "collaboration": {"widths": [640, 1024], "alt": "AI-generated illustration of Kenyan property professionals at work"},
 }
+TASKS = [
+    ("directory", "People", "Find professionals", "Match your task to a profession and its regulator.", "directory.html"),
+    ("tools", "Costs", "Property calculators", "Estimate loans, rent, yields and building costs.", "tools.html"),
+    ("premises", "Business", "Compare premises", "See upfront and monthly costs side by side.", "premises.html"),
+    ("weekly", "Updates", "Official information", "Browse notices, source dates and changes.", "updates.html"),
+    ("verify", "Guidance", "PIIK Check", "Build a checklist and explore practical guides.", "verify.html"),
+]
 SERVICES = [
     ("verify", "Verify", "PIIK Check", "Official registers and practical property checklists.", "verify.html"),
     ("directory", "Discover", "PIIK Directory", "Find where to start looking for a property professional.", "directory.html"),
@@ -254,7 +267,7 @@ def resource_card(source):
     pending_note = f'<p class="resource-date">{h(pending["label"])} · review pending</p>' if pending else ""
     if pending:
         https(pending["url"])
-    date_note = f'Review recorded {time(source["checked_at"])}' if urls else "Independent destination review pending"
+    date_note = f'Review recorded {time(source["checked_at"])} · <span data-due="{h(source["next_review_at"])}">Review due {h(source["next_review_at"])}</span>' if urls else "Independent destination review pending"
     authority = {
         "ardhisasa": "State Department for Lands and Physical Planning",
         "lsb": "Land Surveyors’ Board",
@@ -315,6 +328,9 @@ def detail_page(path, item, editorial=False):
         key, schema = "skyline", None
         content = "".join(f'<p>{h(paragraph)}</p>' for paragraph in item["paragraphs"][1:])
         content += f'<h2>Official resources</h2><p>{references(item)}</p><p>Use this guide as general education and seek independent advice for your transaction.</p>'
+        related_tools = [f'<a href="{key}.html">{tool[0]}</a>' for key, tool in TOOLS.items() if tool[3] == item["id"]]
+        if related_tools:
+            content += '<h2>Try the numbers</h2><p>' + ' · '.join(related_tools) + '</p>'
     header = intro(f'{item["category"]} · {item["kind"]}' if editorial else item["category"], title, description)
     body = f'{header}<article class="container reading">{content}{share(path, title)}</article>'
     return page(path, title, description, body, section="weekly.html" if editorial else "knowledge.html",
@@ -361,8 +377,61 @@ published_notices = sorted_approved(NOTICES, "date")
 published_profiles = sorted_approved(DIRECTORY, "checked_at")
 
 
+
+ROLES = [
+    ("earb", "Estate agents and agencies", "Find commercial space, rent a shop or sell a home", "Match names and registration numbers in the Gazette. Ask EARB about current status and the owner about authority to let.", "broker office premises lease letting Nairobi business"),
+    ("lsk", "Advocates", "Review a lease, contract or transfer", "Ask LSK how to confirm the advocate’s current practising certificate. Agree scope and fees separately.", "lawyer legal sale purchase"),
+    ("lsb", "Land surveyors", "Check boundaries or beacons", "Match the licence number and name with the Board. A licence alone cannot locate a boundary.", "plot parcel survey"),
+    ("vrb", "Valuers", "Estimate market value", "Ask the Board about current registration. Check that the valuation purpose fits your decision.", "valuation worth price"),
+    ("boraqs", "Architects", "Design a building", "Match the architect to the register and confirm current practice. Check plans with the county separately.", "plans house design"),
+    ("boraqs", "Quantity surveyors", "Prepare a construction budget", "Select the quantity surveyor register. Confirm current status before commissioning a bill of quantities.", "costs estimate materials"),
+    ("ebk", "Engineers", "Assess structural safety", "Ask the Engineers Board of Kenya for current registration, discipline and scope. A listing cannot establish building safety.", "structure engineering"),
+    ("nca", "Contractors", "Appoint a builder", "Confirm the contractor’s class and category with NCA. Check project registration separately.", "works construction renovation"),
+]
+
+
+def finder():
+    cards = []
+    for i, (key, role, task, advice, keywords) in enumerate(ROLES):
+        firms = '<p><a href="updates.html#source-firms">EARB firm directory pathway</a></p>' if key == "earb" else ""
+        cards.append(f'<article id="role-{i}" data-result class="notice-card" data-search="{keywords}"><p class="kicker">{role}</p>'
+                     f'<h3>{task}</h3><p>{advice}</p><a href="verify.html#resource-{key}">{h(SOURCES[key]["authority"])} →</a>{firms}</article>')
+    return ('<section class="container editorial-section"><h2>Who can help?</h2>'
+            '<p>These national routes apply across counties. Confirm local coverage directly. A register entry cannot guarantee quality.</p>'
+            + indexed_list("roles", "Search by task or profession", "Try commercial space or boundaries", cards, "")
+            + '</section>')
+
+
+def source_card(row):
+    url = row["landing_url"]
+    link = f'<a href="{https(url)}" rel="external noreferrer">Open {h(row["publisher"])} reference</a>' if url else "Destination pending"
+    reviewed = f'Review recorded {time(row["reviewed_at"])}' if row["reviewed_at"] else "No confirmed review date"
+    due = row["expiry_or_next_review"]
+    status = f'<span data-due="{h(due)}">Review due {h(due)}</span>' if due else "Needs review"
+    return (f'<article data-result class="notice-card" id="source-{row["id"]}"><p class="kicker">{h(row["source_type"])}</p>'
+            f'<h3>{h(row["authority"])}</h3><p>{h(row["value_or_excerpt"])}</p><p>{link}</p>'
+            f'<p class="resource-date">{reviewed} · {status} · {h(row["confidence_basis"])}</p></article>')
+
+
 def build():
     pages = {}
+    tool_cards = []
+    for key, (title, description, *_) in TOOLS.items():
+        path = f"{key}.html"
+        pages[path] = page(path, title, description, worksheet(key), section="tools.html")
+        tool_cards.append(f'<article class="notice-card" data-result><p class="kicker">Calculator</p>'
+                          f'<h3><a href="{path}">{title} →</a></h3><p>{description}</p></article>')
+    pages["tools.html"] = page("tools.html", "Property cost calculators", "Free Kenyan property worksheets.",
+        intro("PIIK tools", "Property calculators", "Use your own figures. Print a summary or save a private file to resume here. No account needed.")
+        + '<section class="container editorial-section"><h2>Choose a worksheet</h2><div class="editorial-grid">'
+        + "".join(tool_cards) + '</div></section>')
+    source_cards = [source_card(row) for row in catalogue(SOURCES)]
+    pages["updates.html"] = page("updates.html", "Official information and updates", "Source dates, guidance and notices.",
+        intro("PIIK sources", "What’s changed", "24 December 2026 · Seven worksheets and a professional finder added. Automatic updates are off. Check current details with each publisher.")
+        + '<section class="container editorial-section"><h2>Notices and source library</h2>'
+        + '<p><a href="watch.html">PIIK Watch</a> · <a href="weekly.html">PIIK Weekly</a> · <a href="knowledge.html">Knowledge Centre</a></p>'
+        + indexed_list("sources", "Search notices and references", "Try lending, Gazette or surveyors",
+                       [notice_card(n) for n in published_notices] + source_cards, "") + '</section>')
     lead = article_card(published_articles[0]) if published_articles else "<p>Articles will appear here after editorial review.</p>"
     latest = "".join(article_card(item, with_image=False) for item in published_articles[1:3])
     watch_item = notice_card(published_notices[0]) if published_notices else ""
@@ -370,17 +439,17 @@ def build():
         f'<a class="service-link service-{key}" href="{path}"><span class="service-icon">{icon(key)}</span>'
         f'<span class="service-content"><span class="kicker">{label}</span><strong>{name}</strong><span>{description}</span></span>'
         f'<span class="service-arrow">{icon("arrow")}</span></a>'
-        for key, label, name, description, path in SERVICES
+        for key, label, name, description, path in TASKS
     )
     pages["index.html"] = page("index.html", "Know before you commit", INTRO, f'''
 <section class="container editorial-hero" id="home">
   <div class="hero-copy">
-    <p class="kicker"><span class="brand-dot"></span> Verify. Discover. Stay informed.</p>
+    <p class="kicker"><span class="brand-dot"></span> Independent guidance · Kenya</p>
     <h1>Know before<br>you commit.</h1>
     <p>{h(INTRO)}</p>
     <div class="hero-search" data-home-search hidden>{query_control("home-query", "Search PIIK Kenya", "Try “estate agents” or “land search”")}<button type="button" aria-label="Search">→</button></div>
     <noscript><a href="search.html">Browse the site index</a></noscript>
-    <div class="editorial-actions">{link_button("Start a check", "verify.html", "primary")}{link_button("Explore latest property news", "weekly.html", "secondary")}</div>
+    <div class="editorial-actions">{link_button("Calculate costs", "tools.html", "primary")}{link_button("Compare premises", "premises.html", "secondary")}{link_button("Start a check", "verify.html", "secondary")}</div>
   </div>
   <figure class="hero-photo">{image("skyline", hero=True, lazy=False)}<figcaption>Nairobi skyline · AI-generated illustration</figcaption></figure>
 </section>
@@ -399,7 +468,7 @@ def build():
         "Find Kenya’s official property verification resources and build a practical checklist for your transaction.",
         intro("PIIK Check", "Verify before you commit.", "Find the right authority or build a checklist for a property, agent, developer or professional.",
               link_button("Official resources", "#official-hub", "primary") + link_button("Build a checklist", "#piik-check", "secondary"))
-        + check)
+        + '<div class="container"><a href="knowledge.html">Browse all practical guides →</a></div>' + check)
 
     options = "".join(f'<option>{h(category)}</option>' for category in CATEGORIES)
     places = "".join(f'<option>{h(place)}</option>' for place in sorted({profile["location"] for profile in published_profiles}))
@@ -411,6 +480,7 @@ def build():
     pages["directory.html"] = page("directory.html", "Kenyan property professional directory",
         "Discover the Kenyan bodies that maintain professional registers and browse reviewed business profiles as they become available.",
         intro("PIIK Directory", "Find property professionals.", "Browse by profession and check practising status directly with the relevant authority.")
+        + finder()
         + f'<section class="container editorial-section"><h2>Business profiles</h2>{profiles}'
         + '<h2>Professional registers</h2><p>Use these registers for discovery where available. Ask the relevant authority about current practising status.</p>'
         + '<ul class="register-links">' + "".join(
@@ -456,6 +526,12 @@ def build():
         f'<article class="notice-card" data-result><p class="kicker">{name}</p><h3><a href="{path}">{label}</a></h3>'
         f'<p>{description}</p></article>' for _, label, name, description, path in SERVICES
     ] + [card.replace(f'id="guide-{key}"', "") for key, card in zip(GUIDES, guide_cards)]
+    search_cards += tool_cards + source_cards
+    search_cards += [
+        f'<article class="notice-card" data-result data-search="{keywords}"><p class="kicker">Professional finder</p>'
+        f'<h3><a href="directory.html#role-{i}">{role}</a></h3><p>{task}. {advice}</p></article>'
+        for i, (_, role, task, advice, keywords) in enumerate(ROLES)
+    ]
     search_cards += [article_card(article, with_image=False) for article in published_articles]
     search_cards += [
         f'<article class="notice-card" data-result data-search="{h(RESOURCE_SEARCH.get(key, key))}"><p class="kicker">Official resource</p>'
@@ -484,6 +560,7 @@ def build():
             ET.SubElement(ET.SubElement(sitemap, "url"), "loc").text = canonical(path)
     ET.indent(sitemap)
     pages["sitemap.xml"] = ET.tostring(sitemap, encoding="unicode", xml_declaration=True) + "\n"
+    pages["data/catalogue.json"] = json.dumps(catalogue(SOURCES), indent=2, ensure_ascii=False) + "\n"
     return pages
 
 
@@ -506,7 +583,7 @@ def main():
             (ROOT / name).write_text(body)
         for path in obsolete:
             path.unlink()
-    print(f"Validated {len(pages)} generated pages and sitemap.")
+    print(f"Validated {len(pages)-2} generated pages, catalogue and sitemap.")
 
 
 if __name__ == "__main__":

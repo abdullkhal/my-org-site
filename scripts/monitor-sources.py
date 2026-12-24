@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Report changes and HTTP health without modifying published content."""
 import argparse
+from datetime import datetime, timezone
+import ipaddress
+import socket
+import time
 import hashlib
 from html.parser import HTMLParser
 import json
@@ -13,6 +17,9 @@ from urllib.robotparser import RobotFileParser
 ROOT = Path(__file__).resolve().parents[1]
 AGENT = "PIIKKenyaSourceMonitor/1.0 (+https://piikkenya.com/about.html)"
 LIMIT = 2_000_000
+# Exact destinations require a reviewed change after terms and robots checks.
+APPROVED = frozenset()
+
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -42,13 +49,20 @@ class VisibleText(HTMLParser):
 def public_url(url):
     parsed = urlsplit(url)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-            or parsed.port not in {None, 443}):
+            or "@" in parsed.netloc or parsed.query or parsed.fragment or parsed.port not in {None, 443}):
         raise ValueError(f"Expected a public HTTPS URL: {url}")
     return parsed
 
 
 def request(url, method="GET"):
-    public_url(url)
+    host = public_url(url).hostname
+    permitted = APPROVED | {f"https://{urlsplit(u).netloc}/robots.txt" for u in APPROVED}
+    if url not in permitted or method not in {"GET", "HEAD"}:
+        raise ValueError("Automated access not approved")
+    addresses = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
+        raise ValueError("Non-public address")
+    time.sleep(2)
     return build_opener(NoRedirect()).open(Request(url, method=method, headers={"User-Agent": AGENT}), timeout=12)
 
 
@@ -56,7 +70,10 @@ def snapshot(url):
     parsed = public_url(url)
     robots = RobotFileParser()
     with request(f"https://{parsed.netloc}/robots.txt") as response:
-        robots.parse(response.read(256_000).decode("utf-8", "replace").splitlines())
+        rules = response.read(256_001)
+        if len(rules) > 256_000 or not rules.strip() or b"user-agent:" not in rules.lower():
+            raise ValueError("Inconclusive robots.txt")
+        robots.parse(rules.decode("utf-8").splitlines())
     if not robots.can_fetch(AGENT, url):
         raise ValueError("robots.txt disallows monitoring")
     with request(url) as response:
@@ -97,7 +114,7 @@ def link_status(url):
         else:
             outcome = "inconclusive"
         return {"url": url, "status": error.code, "outcome": outcome}
-    except (URLError, TimeoutError) as error:
+    except (URLError, OSError, ValueError) as error:
         return {"url": url, "outcome": "inconclusive", "detail": str(error)}
 
 
@@ -109,30 +126,40 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     baseline = json.loads(args.baseline.read_text()) if args.baseline.exists() else {}
     sources = json.loads((ROOT / "data/monitoring.json").read_text())["sources"]
+    history = args.baseline.with_name("observations.json")
+    observations = json.loads(history.read_text()) if history.exists() else {}
     changes = []
     failures = []
     emitted = set()
     for source in sources:
-        if not source["enabled"]:
+        key = source["id"]
+        state = observations.setdefault(key, {})
+        if source["enabled"] is not True:
+            state["status"] = "disabled"
             continue
         key, url = source["id"], source["url"]
+        state["attempted_at"] = datetime.now(timezone.utc).isoformat()
         try:
             digest = snapshot(url)
         except (OSError, ValueError, LookupError) as error:
-            failures.append({"source": key, "url": url, "error": str(error)})
+            state.update(status="inconclusive", error=type(error).__name__)
+            failures.append({"source": key, "error": type(error).__name__})
             continue
+        state.update(status="observed", last_success=datetime.now(timezone.utc).isoformat(),
+                     published_at=None, error=None)
         prior_hash = baseline.get(key)
         if prior_hash != digest and digest not in emitted:
             changes.append({
                 "source": key, "url": url, "change": "updated" if prior_hash else "new baseline",
-                "fingerprint": digest, "status": "needs editorial review",
+                "prior": prior_hash, "fingerprint": digest, "status": "needs editorial review",
             })
             emitted.add(digest)
         baseline[key] = digest
-    links = [link_status(url) for url in official_links()]
+    links = [link_status(url) for url in official_links() if url in APPROVED]
     args.baseline.parent.mkdir(parents=True, exist_ok=True)
     args.baseline.write_text(json.dumps(baseline, indent=2) + "\n")
-    report = {"review_candidates": changes, "monitor_errors": failures, "official_link_health": links}
+    history.write_text(json.dumps(observations, indent=2) + "\n")
+    report = {"observations": observations, "review_candidates": changes, "monitor_errors": failures, "official_link_health": links}
     (args.output / "review-queue.json").write_text(json.dumps(report, indent=2) + "\n")
     print(f"{len(changes)} candidate(s), {len(failures)} monitoring error(s), {len(links)} official link probe(s).")
     for link in links:
