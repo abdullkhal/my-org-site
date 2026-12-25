@@ -1091,3 +1091,11 @@ dd {
       linear-gradient(0deg, #071e169e, transparent);
   }
 }
+.country .lang-picker:not([hidden]) { display:grid;gap:5px;padding:10px 12px;font-size:0.82rem;border-top:1px solid #dae4df }
+.lang-picker select {min-width:130px}
+.top[lang]:not([lang="en"]) .desktop {display:none}
+.top[lang]:not([lang="en"]) .mobile {display:block}
+.hero[lang] h1, .hero[lang] .tabs span {overflow-wrap:anywhere}
+.hero[lang] .tabs label {min-width:0}
+.hero[lang] .tabs {max-width:100%;flex-wrap:wrap}
+#suggestion { white-space:pre-wrap; overflow-wrap:anywhere } #apply-caption[hidden],.lang-picker[hidden]{display:none}

@@ -11,6 +11,12 @@
 
 These are four research leads, not findings of genuine availability. Source-level decisions are **0 permitted, 3 pending, 1 excluded**. Property-level decisions are **0 authorised, 0 pending records, 0 rejected records**. No property was obtained or imported. Cross-tenant fixtures and the test-only .test source are confined to the isolated test cluster. Maploti was inaccessible and was excluded from inventory sourcing. No competitor assets were used.
 
+## Hosted permission controls · 25 December 2026
+
+Counts are unchanged. The hosted database has zero properties or advertiser records. In addition to LICENSED_HOSTS, a server operator must provide INVENTORY_GRANTS as a private JSON array. Each item needs host, publisher, market, evidence, rights and through. The first five must match the row and original hostname exactly. The final field is an inclusive ISO date covering the source expiry. Missing or malformed grants fail closed. Preview, import and publication each check the grant. Revoking a published permission requires immediate batch withdrawal through the administration screen. Removing an environment variable alone does not retract an existing post. Do not add raw evidence or personal contact information to the environment.
+
+The hosted media mirror is documented in [the hosted guide](v6-hosted.md). Studio now supports translated caption labels and an optional installed browser model. It receives only a controlled format and field length categories. Its output must select one fixed lead section. No listing text, photos, contact information or prices enter the prompt. A browser preference permits up to five runs per UTC day per browser storage profile. This is a local usability limit. Cloud inference remains completely disabled. The deterministic caption works without optional storage, a model or a download. The country menu switches selected search and navigation labels between English, Kiswahili, Somali and Amharic. Free text, prices and policy content are unchanged.
+
 ## Import contract
 
 Collect written permission or check a compatible licence, confirm advertiser control and keep the evidence in restricted storage outside the repository. Verify original pages, ownership, terms and robots manually first. Do not accept name matching, a public URL or self-entered email as control. Existing record transfers and claim-by-email are disabled. Prefer self-service native submissions, with the author responsible for images and listing accuracy.

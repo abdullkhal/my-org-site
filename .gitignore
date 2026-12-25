@@ -6,3 +6,6 @@ node_modules/
 .private/
 *.log
 coverage/
+
+.wrangler/
+.dev.vars*

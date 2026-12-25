@@ -1,7 +1,7 @@
 import { TOTP, Secret } from "otpauth";
 import { rateLimit } from "express-rate-limit";
 import { randomUUID } from "node:crypto";
-import nodemailer from "nodemailer";
+import { verifyBot, mailer, hostedSettings } from "./services.mjs";
 import {
   gate,
   data,
@@ -34,6 +34,7 @@ const password = (p) => {
 async function provider(path, body, method = "POST") {
   const result = await fetch(env.AUTH_URL + path, {
     method,
+    redirect: "error",
     signal: AbortSignal.timeout(6000),
     headers: {
       apikey: env.AUTH_KEY,
@@ -62,16 +63,33 @@ export const enabled = !!(
   env.AUTH_KEY &&
   (local ||
     (env.LEGAL_RELEASE === policies &&
-      env.SMTP_HOST &&
-      env.SMTP_USER &&
-      env.SMTP_PASS &&
-      env.AUTH_URL.startsWith("https://") &&
-      origin.startsWith("https://") &&
       env.MAIL_TESTED === "yes" &&
-      env.TURNSTILE_KEY &&
-      env.TURNSTILE_SECRET))
+      env.BOT_TESTED === "yes" &&
+      hostedSettings()))
 );
-let maintenanceAt = 0;
+let maintenanceAt = 0,
+  authCheckUntil = 0,
+  providerReady = false,
+  checking;
+async function authReady() {
+  if (Date.now() < authCheckUntil) return providerReady;
+  if (!checking)
+    checking = provider("/settings", undefined, "GET")
+      .then((settings) => {
+        providerReady =
+          settings?.disable_signup === true &&
+          settings.external?.email === true &&
+          Object.entries(settings.external).every(
+            ([k, v]) => k === "email" || !v,
+          );
+        authCheckUntil = Date.now() + 60000;
+        return providerReady;
+      })
+      .finally(() => {
+        checking = null;
+      });
+  return checking;
+}
 export async function session(r, s, next) {
   r.active = [];
   r.community = [];
@@ -82,6 +100,8 @@ export async function session(r, s, next) {
       ?.slice(cookie.length + 1);
     r.sid = hash(raw || "");
     try {
+      if (!local)
+        need(await authReady(), "Check authentication settings.", 503);
       await gate(async (q) => {
         const markets = await q`select * from markets where active`;
         r.active = markets.map((m) => m.code);
@@ -113,19 +133,9 @@ export async function session(r, s, next) {
 async function challenge(q, user, kind, sid) {
   const code = token();
   await q`insert into challenges values(${user.id},${kind},${hash(code)},now()+interval '20 minutes',${sid}) on conflict(owner,kind) do update set hash=excluded.hash,expires=excluded.expires,session=excluded.session`;
-  const transport = nodemailer.createTransport(
-    local
-      ? { host: "127.0.0.1", port: +env.SMTP_PORT, ignoreTLS: true }
-      : {
-          host: env.SMTP_HOST,
-          port: +env.SMTP_PORT || 465,
-          secure: +env.SMTP_PORT !== 587,
-          requireTLS: true,
-          auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
-        },
-  );
+  const transport = mailer();
   await transport.sendMail({
-    from: local ? "piik@example.test" : env.SMTP_USER,
+    from: local ? "piik@example.test" : email(env.SMTP_FROM || env.SMTP_USER),
     to: user.email,
     subject: "PIIK " + kind + " code",
     text:
@@ -189,21 +199,7 @@ export function authRoutes(app) {
       );
       need(result.allowed, "Too many attempts. Wait 15 minutes.", 429);
       if (!local && ["/join", "/signin", "/recover"].includes(r.path)) {
-        const captcha = await fetch(
-          "https://challenges.cloudflare.com/turnstile/v0/siteverify",
-          {
-            method: "POST",
-            body: new URLSearchParams({
-              secret: env.TURNSTILE_SECRET,
-              response: r.body["cf-turnstile-response"] || "",
-            }),
-          },
-        );
-        const v = await captcha.json();
-        need(
-          v.success && v.hostname === new URL(origin).hostname,
-          "Complete the security check.",
-        );
+        await verifyBot(r.path, r.body["cf-turnstile-response"]);
       }
       next();
     },

@@ -76,9 +76,10 @@ const marketing = (u) =>
     false,
     u?.marketing,
   );
-const captcha = !local
-  ? h`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-sitekey="${env.TURNSTILE_KEY}"></div>`
-  : "";
+const captcha = (action) =>
+  !local
+    ? h`<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><div class="cf-turnstile" data-action="${action}" data-sitekey="${env.TURNSTILE_KEY}"></div>`
+    : "";
 export const orgs = (list, v) =>
   list.length > 0 &&
   select(
@@ -248,7 +249,7 @@ export function formRoutes(app) {
             policies,
           ),
           marketing(),
-          captcha,
+          captcha("join"),
         ],
         "Create account",
         link("/signin", "Already a member? Sign in"),
@@ -259,7 +260,7 @@ export function formRoutes(app) {
           mail,
           password,
           field("otp", "Authenticator code · administrators only"),
-          captcha,
+          captcha("signin"),
         ],
         "Sign in",
         row(
@@ -272,7 +273,7 @@ export function formRoutes(app) {
         [
           h`<p>Recovery is available for confirmed email addresses.</p>`,
           mail,
-          captcha,
+          captcha("recover"),
         ],
         "Request code",
         link("/signin", "Sign in"),

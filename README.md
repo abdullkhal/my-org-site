@@ -1,5 +1,7 @@
 # PIIK V6
 
+**25 December hosted update** — [Private staging, provider configuration and remaining owner actions](docs/v6-hosted.md). The hosted guide supersedes the earlier deployment status and setup steps for piik-platform.
+
 The Node service in [market](market) provides the marketplace, private CRM, Marketing Studio, local worksheets and editorial services. The original static publication remains available in the repository for rollback. Use the application server to see V6.
 
 ## Run

@@ -1,5 +1,7 @@
 # PIIK V6 cost register
 
+**25 December hosted update** — [Private staging, provider configuration and remaining owner actions](v6-hosted.md). The hosted guide supersedes the earlier deployment status and setup steps for piik-platform.
+
 Reviewed 24 December 2026 UTC. Additional spend incurred or authorised **£0**. No purchase, new provider account, billing change, trial, card, production email, paid inference or DNS change. Existing Cloud access, domain and mailbox remain under the owner’s arrangements. Free resources are finite and are never assumed to renew indefinitely.
 
 ## Provider decisions

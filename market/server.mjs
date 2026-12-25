@@ -25,7 +25,9 @@ import {
 import { extras } from "./extras.mjs";
 import { business } from "./business.mjs";
 import { url } from "./posts.mjs";
+import { startMedia } from "./services.mjs";
 const app = express();
+if (enabled && !local) startMedia();
 const publicLive = !local && env.PUBLIC_RELEASE === "yes";
 app.disable("x-powered-by");
 app.set("query parser", "simple");
@@ -132,12 +134,10 @@ app.use((r, s, n) => {
 });
 app.use(session);
 app.get("/health", (r, s) =>
-  s
-    .status(r.offline ? 503 : 200)
-    .json({
-      status: r.offline ? "degraded" : "ok",
-      accounts: r.active.length > 0,
-    }),
+  s.status(r.offline ? 503 : 200).json({
+    status: r.offline ? "degraded" : "ok",
+    accounts: r.active.length > 0,
+  }),
 );
 app.get("/sitemap.xml", async (r, s) => {
   const paths = [

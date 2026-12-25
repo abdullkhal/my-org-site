@@ -210,3 +210,162 @@ for (const el of document.querySelectorAll("[data-export]"))
   }
   draw();
 })();
+// Closed vocabulary. No user-authored text, URLs, photos or numbers enter
+// a model prompt. The only accepted output is an ordering of fixed sections.
+(() => {
+  const copy = {
+    en: [
+      "For rent",
+      "For sale",
+      "Sold",
+      "Let",
+      "Location",
+      "Price",
+      "Features",
+      "Contact",
+    ],
+    sw: [
+      "Inapangishwa",
+      "Inauzwa",
+      "Imeuzwa",
+      "Imepangishwa",
+      "Mahali",
+      "Bei",
+      "Sifa",
+      "Mawasiliano",
+    ],
+    so: [
+      "Waa kiro",
+      "Waa iib",
+      "Waa la iibiyey",
+      "Waa la kireeyey",
+      "Goobta",
+      "Qiimaha",
+      "Astaamaha",
+      "Xiriir",
+    ],
+    am: ["ለኪራይ", "ለሽያጭ", "ተሽጧል", "ተከራይቷል", "ቦታ", "ዋጋ", "ባህሪያት", "አድራሻ"],
+  };
+  const draft = $("#draft-caption"),
+    apply = $("#apply-caption"),
+    out = $("#suggestion");
+  let version = 0;
+  function reset() {
+    version++;
+    out.textContent = "";
+    apply.hidden = true;
+  }
+  for (const el of [
+    $("#studio"),
+    $("[name=captionLang]"),
+    $("[name=captionAI]"),
+  ])
+    el.addEventListener("input", reset);
+  async function arrange() {
+    const ai = globalThis.LanguageModel;
+    // Optional preference storage permits a five-run UTC daily limit.
+    if (
+      !ai ||
+      localStorage.getItem("piik-choice") !== "on" ||
+      navigator.locks === undefined
+    )
+      return;
+    const signal = AbortSignal.timeout(7000);
+    if ((await ai.availability()) !== "available") return;
+    const allowed = await navigator.locks.request("piik-caption", () => {
+      const day = new Date().toISOString().slice(0, 10);
+      const [prior, hits] = String(localStorage.getItem("piik-drafts")).split(
+        "/",
+      );
+      const count = day === prior ? Number(hits) : 0;
+      if (!Number.isInteger(count) || count < 0 || count >= 5) return false;
+      localStorage.setItem("piik-drafts", day + "/" + (count + 1));
+      return true;
+    });
+    if (!allowed) return;
+    const model = await ai.create({ signal });
+    try {
+      const fields = ["title", "place", "price", "details", "brand"].map(
+        (k) =>
+          k +
+          "=" +
+          (!val(k) ? "missing" : val(k).length < 28 ? "short" : "long"),
+      );
+      const format =
+        ["square", "story", "card"].find((k) => k === val("format")) ||
+        "square";
+      const answer = await model.prompt(
+        "Choose a clear opening for a " +
+          format +
+          " property caption given these available fields. " +
+          fields.join(", ") +
+          ". Reply with exactly one word: headline, price, brand or location.",
+        { signal },
+      );
+      const result = answer.trim().toLowerCase();
+      if (["headline", "price", "brand", "location"].includes(result))
+        return result;
+    } finally {
+      model.destroy();
+    }
+  }
+  draft.onclick = async () => {
+    reset();
+    const revision = version;
+    const ai = $("[name=captionAI]").checked;
+    if (!["title", "brand", "details", "place", "price"].some(val)) {
+      out.textContent = "Enter your headline or property details first.";
+      return;
+    }
+    draft.disabled = true;
+    const lang = val("captionLang"),
+      labels = copy[lang];
+    const labelled = (key, i) => val(key) && labels[i] + " · " + val(key);
+    const chunks = {
+      headline: [
+        labels[copy.en.slice(0, 4).indexOf(val("status"))],
+        val("title"),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      location: labelled("place", 4),
+      price: labelled("price", 5),
+      details: labelled("details", 6),
+      brand: val("brand"),
+    };
+    let order;
+    try {
+      if (ai) order = await arrange();
+    } catch {
+    } finally {
+      draft.disabled = false;
+    }
+    if (revision !== version) return;
+    const lead = order || (val("format") === "card" ? "brand" : "headline");
+    const lines = [
+      ...new Set([lead, "headline", "location", "price", "details", "brand"]),
+    ].map((k) => chunks[k]);
+    const msg = [...lines, labelled("contact", 7), poster.dataset.url]
+      .filter(Boolean)
+      .join("\n");
+    if (msg.length > caption.maxLength) {
+      out.textContent = "Shorten your details before suggesting a caption.";
+      return;
+    }
+    out.textContent = msg;
+    out.lang = lang;
+    statusText.textContent =
+      (order
+        ? "On-device AI arranged the sections. "
+        : ai
+          ? "Using the local template. AI needs an installed model and optional preferences, with five uses per day. "
+          : "") + "Review every detail before using this caption.";
+    apply.hidden = false;
+  };
+  apply.onclick = () => {
+    caption.value = out.textContent;
+    caption.lang = out.lang;
+    reset();
+    caption.focus();
+  };
+})();

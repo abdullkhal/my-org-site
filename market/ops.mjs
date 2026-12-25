@@ -23,6 +23,32 @@ import { publish } from "./posts.mjs";
 const allowed = local
   ? ["inventory.example.test"]
   : (env.LICENSED_HOSTS || "").split(",").filter(Boolean);
+export function checkGrant(row, grants = env.INVENTORY_GRANTS) {
+  const host = new URL(row.url).hostname;
+  if (local && host === "inventory.example.test" && grants === undefined)
+    return;
+  let registry;
+  try {
+    registry = JSON.parse(grants || "[]");
+  } catch {}
+  need(
+    Array.isArray(registry) &&
+      registry.some(
+        (g) =>
+          g?.host === host &&
+          g.publisher === row.publisher &&
+          g.market === row.market &&
+          g.evidence === row.evidence &&
+          g.rights === row.rights &&
+          /^\d{4}-\d{2}-\d{2}$/.test(g.through) &&
+          Number.isFinite(Date.parse(g.through)) &&
+          new Date(g.through).toISOString().slice(0, 10) === g.through &&
+          g.through >= row.expires,
+      ),
+    "No matching permission for this source and period.",
+    403,
+  );
+}
 const keys =
   "publisher,url,ref,market,rights,evidence,observed,checked,expires,available,city,category,deal,price,currency,period,title".split(
     ",",
@@ -36,7 +62,9 @@ export function validate(raw) {
   const seen = new Set();
   return rows.map((row) => {
     need(
-      Object.keys(row).sort().join() === keys.slice().sort().join(),
+      row &&
+        typeof row === "object" &&
+        Object.keys(row).sort().join() === keys.slice().sort().join(),
       "Check the field names.",
       400,
     );
@@ -57,6 +85,13 @@ export function validate(raw) {
       checked,
       expires,
     } = row;
+    need(
+      row.url === row.url.trim() &&
+        !/[\s\\]/.test(row.url) &&
+        !/%(?:2f|5c|00)/i.test(row.url),
+      "Check the source URL.",
+      400,
+    );
     const url = new URL(row.url);
     need(
       url.protocol === "https:" &&
@@ -82,7 +117,8 @@ export function validate(raw) {
       today = new Date().toISOString().slice(0, 10);
     for (const d of [observed, checked, expires])
       need(
-        new Date(d).toISOString().slice(0, 10) === d,
+        Number.isFinite(Date.parse(d)) &&
+          new Date(d).toISOString().slice(0, 10) === d,
         "Expected ISO date.",
         400,
       );
@@ -95,6 +131,7 @@ export function validate(raw) {
       "Review dates and availability.",
       400,
     );
+    checkGrant(row);
     one(market, Object.keys(curr));
     one(category, categories);
     one(deal, ["Sale", "Rent"]);
@@ -102,7 +139,9 @@ export function validate(raw) {
     one(period, deal === "Rent" ? ["Monthly", "Yearly", "Weekly"] : ["Once"]);
     amount(price, true);
     publicText(str(title, 90) + str(city, 60) + str(publisher, 80));
-    const duplicate_key = hash((publisher + "|" + ref).trim().toLowerCase());
+    const duplicate_key = hash(
+      (publisher.trim() + "|" + ref.trim()).normalize("NFKC").toLowerCase(),
+    );
     need(
       !seen.has(duplicate_key) && !seen.has(url.href),
       "Duplicate reference.",
@@ -228,12 +267,15 @@ export function opsRoutes(app) {
             p.status === "pending" &&
               !(await q`select controls(${p.owner},${p.org}) own`)[0].own,
           );
-          if (p.source)
+          if (p.source) {
+            const [entry] =
+              await q`select *,expires::text as valid_until from sources where id=${p.source} and available and expires>=current_date for update`;
             need(
-              (
-                await q`select from sources where id=${p.source} and available and expires>=current_date`
-              ).length,
+              entry && allowed.includes(new URL(entry.url).hostname),
+              "Source permission unavailable.",
             );
+            checkGrant({ ...entry, expires: entry.valid_until });
+          }
           need(p.source || p.confirmed);
           await q`update posts set reviewed=true where id=${id}`;
           await publish(q, p);

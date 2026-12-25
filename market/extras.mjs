@@ -89,7 +89,7 @@ const policiesMap = {
     ],
     [
       "Optional",
-      "Allow preferences to remember the unit for your investment worksheet. Declining removes that preference. Calculations still work. We use no advertising cookies or behavioural analytics.",
+      "Allow preferences to remember your search language and the unit for your investment worksheet. Optional on-device caption assistance stores a daily usage count. Declining clears these preferences and the count. Calculations still work. We use no advertising cookies or behavioural analytics.",
     ],
   ],
   "/listing-rules": [
@@ -267,7 +267,14 @@ async function studio(r, s) {
       p.id &&
         !target &&
         h`<p class="notice">Private content. No public link or QR code. Review before downloading or sharing.</p>`,
-      h`<div class="grid two studio"><div class="panel stack noprint"><div class="fields" id="studio">${inputs}</div>${memo("caption", "Editable caption", "", 1600, false)}
+      h`<div class="grid two studio"><div class="panel stack noprint"><div class="fields" id="studio">${inputs}</div>
+ <details id="caption-assistant"><summary>Caption assistant</summary><div class="stack">
+ ${select("captionLang","Caption labels",{en:"English",sw:"Kiswahili",so:"Soomaali",am:"አማርኛ"})}
+ <p>Translates labels and announcement only. Your text stays as entered. Optional on-device AI arranges the sections using field lengths and format only. No download or upload.</p>
+ ${check("captionAI","Use installed browser AI if available","yes",false)}
+ <button type="button" id="draft-caption" class="light">Suggest caption</button>
+ <output id="suggestion"></output><button type="button" id="apply-caption" hidden>Use this caption</button>
+ </div></details>${memo("caption", "Editable caption", "", 1600, false)}
  <div class="row">${["Download PNG", "PDF brochure", "Copy caption", "Share", "WhatsApp"].map((l, i) => h`<button class="${i ? "light" : ""}" data-export="${i}">${l}</button>`)}</div><p role="status" id="status"></p></div>
  <div><canvas id="poster" width="1080" height="1080" data-url="${target}" data-photo="${photo}" data-qr="${qr}" aria-label="Your poster"></canvas></div></div>
  <script src="/ui/studio.js" defer></script>`,

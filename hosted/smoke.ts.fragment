@@ -1,0 +1,79 @@
+// Included only for a short-lived one-time synthetic integration run.
+if (
+  request.method === "POST" &&
+  token === "TEST_SHA256" &&
+  Date.now() < TEST_UNTIL
+) {
+  const alias = crypto.randomUUID(),
+    email = alias + "@login.invalid",
+    password = crypto.randomUUID() + "X!2";
+  const results: Record<string, boolean> = {};
+  const json = { ...admin, "Content-Type": "application/json" };
+  let id: string | undefined,
+    uploaded = false;
+  const path = "/storage/v1/object/piik-photos/" + alias + ".webp";
+  try {
+    const create = await call(
+      "/auth/v1/admin/users",
+      "POST",
+      JSON.stringify({
+        email,
+        password,
+        email_confirm: true,
+        app_metadata: { login_alias: alias },
+      }),
+      json,
+    );
+    results.create = create.ok;
+    id = (await create.json()).id;
+    if (id) {
+      const login = await call(
+        "/auth/v1/token?grant_type=password",
+        "POST",
+        JSON.stringify({ email, password }),
+        json,
+      );
+      const user = await login.json();
+      results.login = login.ok && user.user?.id === id;
+      const settings = await (await call("/auth/v1/settings")).json();
+      results.publicSignupsDisabled = settings.disable_signup === true;
+      const bytes = Uint8Array.from(
+        atob("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"),
+        (c) => c.charCodeAt(0),
+      );
+      uploaded = results.upload = (
+        await call(path, "POST", bytes, {
+          ...admin,
+          "Content-Type": "image/webp",
+          "x-upsert": "true",
+        })
+      ).ok;
+      const get = await call(path);
+      results.download =
+        get.ok &&
+        new Uint8Array(await get.arrayBuffer()).join() === bytes.join();
+      if (user.access_token) {
+        const denied = await call(path, "GET", undefined, {
+          apikey: Deno.env.get("SUPABASE_ANON_KEY")!,
+          Authorization: "Bearer " + user.access_token,
+        });
+        results.private = [400, 403, 404].includes(denied.status);
+      }
+    }
+  } catch {
+    results.error = true;
+  } finally {
+    if (uploaded)
+      results.remove = (
+        await call(
+          "/storage/v1/object/piik-photos",
+          "DELETE",
+          JSON.stringify({ prefixes: [alias + ".webp"] }),
+          json,
+        )
+      ).ok;
+    if (id)
+      results.delete = (await call("/auth/v1/admin/users/" + id, "DELETE")).ok;
+  }
+  return Response.json(results);
+}
