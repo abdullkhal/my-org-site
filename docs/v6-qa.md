@@ -1,6 +1,20 @@
 # V6 validation record
 
-## Hosted continuation · 25 December 2026 UTC
+## Current hosted release · 25 December 2026 UTC
+
+[Public staging](https://piik-v6-staging.maltedlabel64.chatgpt.site) · [Hosted HTTP and Chrome results](https://github.com/abdullkhal/my-org-site/actions/runs/51757835895/job/160005724298) · [Site regression checks](https://github.com/abdullkhal/my-org-site/actions/runs/51757835807) · [Operations](v6-hosted.md)
+
+The managed Site serves version 6. Supabase piik-market v3 handles marketplace routes and piik-status v7 is read-only. The custom domain awaits verification. Customer data collection is closed.
+
+| Scope | Evidence |
+| --- | --- |
+| Hosted URL | Sign In, Create Account and List Property visible at mobile and desktop widths. Five public routes served by the backend, anonymous dashboard redirected to sign-in. All eight tested POST paths and a cross-origin guest POST returned 403. Assistant filters, external attribution, local draft export and reopen for all three forms with no uploads, Kiswahili discovery, currency, PNG and PDF passed. |
+| Supabase Free Ireland | Eight checksummed application migrations. RLS on 29 of 29 application tables. Zero Auth users, accounts, posts, guest requests and enabled markets. Hourly retention job active and SQL rehearsed in a rolled-back transaction. Old sample inbox writes revoked. Temporary Auth hold rejected a synthetic insert and removal was rehearsed with rollback. Provider signup toggle still requires restricted dashboard access. |
+| Isolated integration | 28 tests passed. The Fetch adapter exercised signup, login, sessions, dashboard, WebP, captured email confirmation, moderation submission and deletion. Guest requests, advertiser enquiries, access control, contact validation, throttling, expiry and cleanup passed. Adapter and provider tests passed again after the latest origin restriction. |
+| QA | 20 axe scans and 120 layout checks found no violations or overflow. Local crawls covered 182 and 158 URLs. Encrypted backup restore matched. Generated Worker crawl covered 154 URLs and 152 fragments with zero issues. |
+| Still closed | No live email or Turnstile success test, real customer registration, real listing delivery, domain cutover or legal approval. Provider health confirms email-only Auth and private Storage. The Auth toggle keeps status at configuration_required even with the database hold. |
+
+## Historical version 5 checks · superseded
 
 Resumed from b27a94e on piik-v6-marketplace. [Staging and release checklist](v6-hosted.md). The earlier 24 December evidence follows for comparison.
 

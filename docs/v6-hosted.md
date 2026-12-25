@@ -1,30 +1,38 @@
-# PIIK V6 hosted handover · 25 December 2026 UTC
+# PIIK V6 hosted operations
 
-[Open public staging](https://piik-v6-staging.maltedlabel64.chatgpt.site) · [Guest inbox](https://piik-v6-staging.maltedlabel64.chatgpt.site/guest) · [Health](https://piik-v6-staging.maltedlabel64.chatgpt.site/health)
+[Public staging](https://piik-v6-staging.maltedlabel64.chatgpt.site) · [PIIK Assistant](https://piik-v6-staging.maltedlabel64.chatgpt.site/assistant) · [Health](https://piik-v6-staging.maltedlabel64.chatgpt.site/health)
 
-Version 5 is public through Cloudflare-backed Sites. This is separate from the founder's Pages project. The existing website, DNS, mail and main branch remain unchanged.
+## Running configuration
 
-## What is connected
+The managed Cloudflare-backed Site serves the V6 Worker. Its deployment is separate from the founder’s Cloudflare Pages setup. Keep the existing website, DNS, business email and GitHub main intact during domain validation. The intended operator is an individual trading under PIIK, subject to legal review. The public contact is info@piikkenya.com.
 
-The Worker serves V6 public pages, market forms, calculators and Studio. Its server-side capability connects the guest inbox and provider checks to the Supabase Edge Function. Never publish the capability or Supabase credentials. The Worker has no customer signup or access to customer accounts. Inventory remains empty and the search bundle contains no live database feed. The original Express application provides customer workflows after release gates pass.
+Sign In and Create Account show availability. List Property, Guest enquiry and Request a property can save and reopen local drafts. The assistant applies local search rules. External destinations are attributed and receive no prompt. No inventory has been authorised. Public staging accepts no marketplace writes. The former sample inbox is retired and its table grants have been revoked.
 
-Public staging uses sample names and topics only. A secure, random HttpOnly cookie addresses a private inbox without registration. Supabase stores the digest, sample selections, timestamp and any operator reply. Only the operator can write replies in the protected database. Browser access ends within 24 hours, and the next submission removes expired messages. Delete enquiry removes it immediately. No personal email, telephone number, free text, customer account or real advertisement is required. Keep replies non-sensitive.
+The Worker calls the Supabase Edge function `piik-market` over HTTPS. It uses the V6 application routes with scoped database roles, Admin Auth, private media and a server-managed session. The Worker accepts writes only on https://piikkenya.com with the release switch enabled, a matching browser origin and valid request format. The Edge application independently checks release settings and origin. Staging aliases stay closed.
 
-For cleared markets the Express application offers guests a name, validated email or international phone, message and consent on native property and professional pages. Turnstile, an origin check, a honeypot, quotas and duplicate controls protect submission. The database selects the advertiser from the live post. The private CRM records contact as unverified. The cleanup job removes expired leads. Enquiries cannot link to accounts or assert control of a contact method.
+The dedicated [Ireland project](https://supabase.com/dashboard/project/ehlbybsszulxwocpcnjj) has eight checksummed application migrations. All 29 PIIK tables use RLS. Browser roles have no access to the application schema. The Edge service uses the provider’s internal database connection and switches roles inside transactions. Leave piik_runtime without a login on this path. Keep piik, piik_history, auth and storage outside exposed Data API schemas. Never replay bootstrap on the deployed database.
 
-On the health page, `configuration_required` indicates an outstanding provider setting. All three flags below must be true. An `ok` response only confirms the checks in this table. The staging Worker always reports `accounts: false`. It cannot authorise marketplace writes. A 503 requires an operator to verify the connection before interpreting provider settings.
+The read-only `piik-status` function checks database access, live listing count, Auth and private Storage. The Worker reports `configuration_required` if any provider check fails and 503 if checks could not run. Its staging `accounts: false` is a fixed safety indicator. Check the actual release switches and exercise the account routes independently.
 
-| Health result | Required setting |
-| --- | --- |
-| directSignupClosed | Allow new users to sign up is off. |
-| emailOnly | Email/password is enabled. Anonymous, phone, social, SAML and passkey entry are off. |
-| privateBucket | piik-photos is private, limited to 350,000 bytes and accepts only image/webp. |
+## Temporary registration hold
 
-The Express runtime checks both services before account use and caches the outcome for up to 60 seconds. Queued uploads recheck bucket settings individually. If the bucket becomes public they stop, while removal attempts still run. Investigate any accidental exposure separately.
+The provider’s direct signup setting remains open. A second protection in hosted/registration-hold.sql blocks all new Auth rows on this dedicated project, including Admin Auth provisioning. It contains no personal data and does not change existing users. The `configuration_required` status is intentional. Keep this protection until the platform setting has been corrected, legal approval is recorded and the supervised release test is ready. Disabling the dashboard toggle does not remove the database hold.
 
-The dedicated [piik-platform project](https://supabase.com/dashboard/project/ehlbybsszulxwocpcnjj) in PIIK Free, Ireland, has six application migrations with checksums plus hosted media and staging mail support. Do not replay the bootstrap or re-create the project. All 28 PIIK tables have RLS. No direct anonymous or authenticated schema access is granted. The runtime role has no password or login yet. All three markets are inactive. Disable direct Supabase registration before opening any account flow.
+Only then, while the Worker is still closed, use an authorised, short transaction to remove the temporary hold. Never drop other triggers. The removal can be rehearsed with ROLLBACK.
 
-PostgreSQL is authoritative for image permissions, transactional exports and the existing storage quota. The server mirrors compressed WebP to the private piik-photos bucket using an outbox in the same transaction. A cascading deletion queues removal. The worker uses row locks, upserts, retry delays and a ten-attempt stop. Never serve a bucket URL as a substitute for an authorised image request. Monitor the queue with a trusted connection, including before closing the runtime or confirming erasure. The mirror increases storage and network consumption. Keep the original 180 MB image budget and pause uploads before provider quotas. The process must be awake for retries.
+```sql
+begin;
+set local lock_timeout='2s';
+drop trigger piik_registration_hold on auth.users;
+drop function piik.registration_hold();
+commit;
+```
+
+## Contact and storage safeguards
+
+Guest enquiries require a name, an email or international telephone number, explicit permission and a message. Treat contact ownership as unverified. Turnstile, a honeypot, single-use values, duplicate checks and database rate limits protect submission. The database selects the advertiser from a live post. General enquiries and property requests enter a private staff queue protected by MFA. RLS hides expired records immediately. The hourly `piik-expire-contacts` job removes expired requests, leads, related notes and expired throttle keys. Its own execution history is limited to seven days. Check failures in Supabase Cron. Do not enable collection if cleanup or erasure is unreliable.
+
+PostgreSQL is authoritative for image permissions, transactional exports and the existing storage quota. The server mirrors compressed WebP to the private piik-photos bucket using an outbox in the same transaction. A cascading deletion queues removal. The worker uses row locks, upserts, retry delays and a ten-attempt stop. Never serve a bucket URL as a substitute for an authorised image request. Monitor the queue with a trusted connection, including before closing the runtime or confirming erasure. The mirror increases storage and network consumption. Keep the original 180 MB image budget and pause uploads before provider quotas. The Edge function attempts delivery after writes. Monitor outstanding jobs even during idle periods and drain them with the trusted runtime before confirming erasure.
 
 ```sql
 select remove, count(*), max(attempts), min(due) from piik.media_queue group by remove;
@@ -32,28 +40,13 @@ select remove, count(*), max(attempts), min(due) from piik.media_queue group by 
 update piik.media_queue set attempts=0,due=now() where attempts>=10;
 ```
 
-## One owner checklist
+## Release controls
 
-1. **Lock down Auth first.** Open [Authentication settings](https://supabase.com/dashboard/project/ehlbybsszulxwocpcnjj/auth/providers) and choose Sign In / Providers. Turn off Allow new users to sign up, anonymous sign-ins, manual linking, phone, SAML, passkeys and third-party providers. Keep email/password enabled. Save. The provider settings check showed direct signup was still enabled. The connector cannot edit this toggle. PIIK provisions aliases through Admin Auth after its own controls. No trigger was installed on the managed users table. Keep only approved public schemas exposed in Data API. Do not expose piik, piik_history, auth or storage.
-2. **Select the server and secure connections.** Keep the public staging Site for review. For a complete signed-in deployment grant access to a private Node 24 runtime with a genuinely free commercial plan, no auto-billing, TLS egress to PostgreSQL and approved mail connectivity. A free Cloudflare Worker alone cannot host this Express build. Never expose local Docker, Mailpit or a development server. Use the provider's secret manager for all credentials. No tokens, passwords, service keys or private evidence in Git, chat or build logs. Do not add a payment method. If outbound SMTP or free commercial hosting is unavailable, keep accounts closed.
-3. **Authorise Cloudflare and mail.** Use the setup steps below after confirming the exact HTTPS application hostname. Cloudflare credentials are not needed to review the managed Site. Use an approved existing transactional sender or a dedicated restricted SMTP credential if allowed at no extra charge. Keep the business mailbox, domain verification records and existing mail routing unchanged. The owner must approve any real test recipient and delivery. Do not enable marketing. Test confirmation, recovery, expiry, replay, bounce handling, sender alignment, provider quotas and real Turnstile success and rejection before setting MAIL_TESTED=yes and BOT_TESTED=yes.
-4. **Approve markets and rights.** Confirm operator identity, contact details, lawful operation and registration requirements per country, processor agreements and transfers to Ireland, privacy, retention, deletion, consent, takedowns, moderation capability and approved terms. Have native speakers review translated labels before broad release. Approve permission records or use direct authorised submissions only. No property permissions were supplied. No seed listings were inserted. The site can remain empty without delaying private QA.
-5. **Release separately.** Run the isolated tests and a hosted restore rehearsal, verify backups and post-deletion cleanup including Auth and Storage, monitor service and quota failures and confirm administrator MFA. Update approved policy versions and gates, then activate only cleared markets as described in the operations guide. Preserve the main branch and all DNS and mail records until a separately approved cutover. A private staging URL does not constitute clearance to replace V5.
-
-## Secure provisioning
-
-### Supabase and application host
-
-Use Supabase Connect to obtain the project's direct PostgreSQL or session pooler connection settings. From an authorised private machine use psql with TLS hostname verification, the Supabase root certificate where required and a prompted administrator password. Confirm the project before changing the login. In that session run the following once, entering a high-entropy password from a password manager at the hidden prompts. Do not put a raw password in SQL history.
-
-```text
-\password piik_runtime
-ALTER ROLE piik_runtime LOGIN NOINHERIT;
-```
-
-Configure DATABASE_URL for piik_runtime only. Use db.ehlbybsszulxwocpcnjj.supabase.co with the direct username or the project's pooler host with username piik_runtime.ehlbybsszulxwocpcnjj. Percent-encode credentials. Omit connection query parameters and never disable certificate checks. If needed set NODE_EXTRA_CA_CERTS to the verified provider certificate file. Never give the web process a privileged migration login. AUTH_URL is https://ehlbybsszulxwocpcnjj.supabase.co/auth/v1. AUTH_KEY is the compatible server-only legacy service_role JWT from API Keys, used for Admin Auth and private Storage. Never put that key in browser code, the Worker, a public environment variable or a PR.
-
-Use an exact private HTTPS ORIGIN without a trailing slash. STAGE=public, PUBLIC_RELEASE=no and empty LEGAL_RELEASE keep publication gated. Configure SMTP_HOST, SMTP_PORT (465 TLS or 587 STARTTLS), SMTP_USER, SMTP_PASS and an authorised SMTP_FROM if the login differs from the email. The app sends the challenge itself. GoTrue never needs to mail the internal login alias. Run `node hosted/preflight.mjs` with server secrets injected. It checks the runtime login, role separation, queue, Auth settings, Storage, TLS SMTP login and rejection of a deliberately invalid Turnstile response. It sends no email. A pass cannot certify real delivery or a successful browser challenge.
+1. Verify the domain TXT records and certificate before traffic changes. Record current web targets for rollback and preserve all mail and verification records. Rebuild public metadata for the final origin. Smoke-test home, guides, tools, assistant and legacy links over HTTPS before and after cutover. A domain change grants no permission to collect customer data.
+2. Obtain approval for the individual operator’s public identity, service address, applicable UK and Kenyan registration or licensing requirements, published terms, privacy notice, lawful bases, processor agreements, international transfers including Ireland, retention and deletion. Update the policy text and version in market/core.mjs before authorising any release. Keep unapproved markets and community features off.
+3. In [Supabase Auth](https://supabase.com/dashboard/project/ehlbybsszulxwocpcnjj/auth/providers), disable direct signup, anonymous sign-ins, manual linking and alternative providers. Retain email/password only. PIIK uses its own controlled registration and Admin Auth aliases. Verify directSignupClosed, emailOnly and privateBucket on /health.
+4. In Supabase’s secret manager set PIIK_ORIGIN to https://piikkenya.com and configure SMTP_HOST, SMTP_PORT=465, SMTP_USER, SMTP_PASS and SMTP_FROM for an approved dedicated sender. Supabase Edge blocks outbound ports 25 and 587. Preserve the existing mailbox. Require verified TLS, actual delivery to an approved test inbox, expiry and replay tests, bounce handling and real Turnstile success and rejection before setting MAIL_TESTED and BOT_TESTED to yes. Never send passwords or API tokens in chat.
+5. After sign-off and a successful hosted recovery rehearsal, set LEGAL_RELEASE to the approved policy version. Activate only approved markets, with staff moderation and MFA ready. Set the Worker secret PIIK_LIVE to yes last. Recheck registration, recovery, dashboard isolation, listing review, protected photos, guest delivery, erasure and the closed staging alias. Remove PIIK_LIVE first on rollback. Suspend affected markets and keep erasure jobs running. Never roll back by dropping customer tables.
 
 ### Cloudflare
 
@@ -61,25 +54,10 @@ Use [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) 
 
 Alternatively, use a short-lived API token with **Account → Turnstile → Edit** restricted to the PIIK account. On the trusted operator machine inject CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_API_TOKEN and ORIGIN via the secret manager, then run `node hosted/cloudflare.mjs`. This creates or reuses one hostname-specific managed widget, refuses to overwrite an existing local secret file and writes only .private/turnstile.env with owner-only permissions. Import it privately, remove the temporary file and revoke the token. The setup token is never a runtime credential.
 
-For an optional separate staging copy in the founder account, verify Workers Free and the existing workers.dev subdomain, no paid add-ons, no billing change and an unused Worker name piik-v6-private. Authorise the official Wrangler CLI on a trusted machine with a scoped Account → Workers Scripts → Edit token for this account only and CLOUDFLARE_ACCOUNT_ID via secret injection. Never grant DNS or mail permissions. Do not deploy over a pre-existing Worker. The following uses Bash and a clean checkout of the V6 branch. Replace YOUR_SUBDOMAIN with the assigned workers.dev subdomain.
+## Rebuild and rollback
 
-```sh
-npm ci --no-fund --no-audit
-export WRANGLER_SEND_METRICS=false
-export PREVIEW_ORIGIN=https://piik-v6-private.YOUR_SUBDOMAIN.workers.dev
-node hosted/build.mjs
-node hosted/qa.mjs
-npx --yes wrangler@4.177.0 deploy --dry-run
-npx --yes wrangler@4.177.0 deploy
-npx --yes wrangler@4.177.0 secret put STAGING_PASSWORD
-```
+Run npm ci with Node 24. For the Worker, set PREVIEW_ORIGIN to the intended HTTPS origin, run `node hosted/build.mjs` and `node hosted/qa.mjs`. Deploy only the generated server/index.js and the Site manifest. Keep staging unindexed. Use the hosting service’s previous safe version for rollback.
 
-Use a new random 40+ character ASCII password at the hidden prompt, stored privately. The owner wrapper returns 503 until the secret is configured, then requires HTTPS Basic authentication with username piik. It never accepts marketplace writes. The managed Site's status secret cannot be retrieved. A separate copy will return 503 on /health unless separately paired with a dedicated Edge check. Keep this optional copy off if unnecessary.
+Generate the Edge source array with `node hosted/package-edge.mjs`. Deploy piik-market with entry point hosted/edge.mjs. For piik-status include hosted/status.ts and market/provider-policy.mjs only. Both functions authenticate a dedicated Worker capability internally, with gateway JWT checks disabled. Use separate random 32-byte values stored in the encrypted Site secrets PIIK_MARKET and PIIK_STATUS. Inject only the corresponding lowercase SHA-256 hex digests in place of MARKET_DIGEST and STATUS_SHA256 in the deployment payload. Never log credentials, commit the payload or include smoke handlers. Verify the public URL with hosted/live.mjs and hosted/browser-live.mjs after deployment.
 
-### Rebuild and rollback
-
-The managed Worker bundle uses hosted/build.mjs and hosted/worker.mjs. Always run the builder from the repository root with PREVIEW_ORIGIN set to the staging URL. Its child process receives only the selected origin, port and PATH. QA requires Python, Chromium, Playwright and Node 24. Package only the generated server/index.js under dist and the hosting manifest for the staging Site. Only publish the sanitised bundle. Revert to a previous safe Site version on a deployment defect. For the standalone Workers copy remove STAGING_PASSWORD to immediately stop access.
-
-For a clean dedicated project only, hosted/bootstrap.mjs emits the baseline from the existing SQL files and hosted/private.sql adds the private bucket and queue. Review the provider-specific helper grants first. hosted/roles.sql tests a private draft and its upload and cascade within a rolled-back transaction. Include hosted/inbox.ts with hosted/status.ts and market/provider-policy.mjs. The deployed piik-status Edge function uses the provider's built-in environment and its own high-entropy capability check. To rotate access generate a random 32-byte value in a private secret manager, place only its lowercase SHA-256 hex digest in the STATUS_SHA256 placeholder in hosted/status.ts and redeploy the function including market/provider-policy.mjs at its current relative path with its internal check and gateway JWT verification off. Set the matching raw value as the encrypted PIIK_STATUS Site secret and redeploy. Never ship the separate smoke test handler with the permanent function. A removed or mismatched capability must return 404 on the function and 503 on the staging health page.
-
-Rollback for the application remains in [V6 operations](v6-operations.md). Suspend market writes and allow pending deletions to drain before stopping the process. Keep database migrations and customer records intact. Check the public website and business mail independently before any future DNS approval.
+[Operations and recovery](v6-operations.md) cover the separate Node runtime and isolated Docker tests. The optional owner-worker wrapper is a password-protected preview. Keep development services and Mailpit private.

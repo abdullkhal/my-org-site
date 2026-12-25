@@ -1,6 +1,6 @@
 # PIIK V6 | Operations and release
 
-**25 December hosted update** — [Private staging, provider configuration and remaining owner actions](v6-hosted.md). The hosted guide supersedes the earlier deployment status and setup steps for piik-platform.
+**25 December hosted update** — [Hosted deployment and activation safeguards](v6-hosted.md). The hosted guide supersedes the earlier deployment status and setup steps for piik-platform.
 
 24 December 2026 · Development branch `piik-v6-marketplace` · Rollback base `c79bbd3480ad8fcf52785292fd6b46bddfa761a3`
 
