@@ -65,6 +65,15 @@ test("Private storage upsert, integrity check, deletion and failure handling", a
     job = { id, data, digest: hash(data) };
   const calls = [];
   const fake = async (url, opts) => {
+    if (opts.method === undefined) {
+      assert.equal(url.pathname, "/storage/v1/bucket/piik-photos");
+      return Response.json({
+        id: "piik-photos",
+        public: false,
+        file_size_limit: 350000,
+        allowed_mime_types: ["image/webp"],
+      });
+    }
     calls.push([url, opts]);
     return Response.json({});
   };
@@ -144,4 +153,80 @@ test("Cloudflare setup touches only account-scoped Turnstile and reuses exact wi
     assert.match(run, /TURNSTILE_SECRET=synthetic_secret/);
     assert.deepEqual(calls, ["GET", exists ? "GET" : "POST"]);
   }
+});
+import { authPolicy, privateBucket } from "../provider-policy.mjs";
+test("Release checks require disabled direct signup and email-only authentication", () => {
+  const cfg = {
+    disable_signup: true,
+    external: { email: true, anonymous: false, google: false, phone: false },
+  };
+  assert.deepEqual(authPolicy(cfg), {
+    directSignupClosed: true,
+    emailOnly: true,
+  });
+  for (const key of ["anonymous", "google", "phone", "future_provider"]) {
+    assert.equal(
+      authPolicy({ ...cfg, external: { ...cfg.external, [key]: true } })
+        .emailOnly,
+      false,
+    );
+  }
+  for (const value of [
+    null,
+    {},
+    { ...cfg, external: {} },
+    { ...cfg, saml_enabled: true },
+    { ...cfg, passkeys_enabled: true },
+  ])
+    assert.equal(authPolicy(value).emailOnly, false);
+  for (const value of [
+    null,
+    {},
+    { ...cfg, disable_signup: false },
+    { ...cfg, disable_signup: "true" },
+  ])
+    assert.equal(authPolicy(value).directSignupClosed, false);
+});
+test("Bucket checks fail closed on exposure, type drift, missing policy or incorrect limits", () => {
+  const bucket = {
+    id: "piik-photos",
+    public: false,
+    file_size_limit: 350000,
+    allowed_mime_types: ["image/webp"],
+  };
+  assert.equal(privateBucket(bucket), true);
+  for (const value of [
+    { public: true },
+    { id: "unrelated" },
+    { file_size_limit: 350001 },
+    { allowed_mime_types: ["image/webp", "application/pdf"] },
+    { allowed_mime_types: null },
+  ])
+    assert.equal(privateBucket({ ...bucket, ...value }), false);
+  assert.equal(privateBucket(null), false);
+});
+
+test("A newly public bucket blocks queued uploads but still permits erasure", async () => {
+  const data = Buffer.from("photo"),
+    calls = [];
+  const request = async (url, opts) => {
+    calls.push(opts.method || "GET");
+    return Response.json({
+      id: "piik-photos",
+      public: true,
+      file_size_limit: 350000,
+      allowed_mime_types: ["image/webp"],
+    });
+  };
+  const job = {
+    id: "1f64533c-046d-4bf4-9e1c-852bcb1dd3d7",
+    data,
+    digest: hash(data),
+  };
+  await assert.rejects(
+    syncPhoto(job, request, config),
+    /Private storage unavailable/,
+  );
+  await syncPhoto({ ...job, remove: true }, request, config);
+  assert.deepEqual(calls, ["GET", "DELETE"]);
 });

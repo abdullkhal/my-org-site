@@ -1,3 +1,4 @@
+import { authPolicy, privateBucket } from "../market/provider-policy.mjs";
 // Server-only integration check. No request-selected upstream path or DB query.
 import postgres from "npm:postgres@3.4.7";
 const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, {
@@ -48,19 +49,17 @@ Deno.serve(async (request) => {
             await q`select count(*)::int listings from posts p where live(p) and kind='listing'`;
           return { ...m, ...p };
         }),
-        call("/auth/v1/admin/users?per_page=1"),
+        call("/auth/v1/settings"),
         call("/storage/v1/bucket/piik-photos"),
       ]);
-      await auth.body?.cancel();
-      const b = await storage.json();
-      if (
-        !auth.ok ||
-        !storage.ok ||
-        b.public !== false ||
-        b.file_size_limit !== 350000
-      )
-        throw Error();
+      if (!auth.ok || !storage.ok) throw Error();
+      const [settings, bucket] = await Promise.all([
+        auth.json(),
+        storage.json(),
+      ]);
       return Response.json({
+        ...authPolicy(settings),
+        privateBucket: privateBucket(bucket),
         database: true,
         auth: true,
         storage: true,

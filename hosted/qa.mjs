@@ -8,6 +8,48 @@ const worker = (
   await import(resolve(process.argv[2] || ".private/worker/server/index.js"))
 ).default;
 const root = "http://127.0.0.1:3430";
+// Exercise both configuration warnings and transport failures without using
+// provider secrets or contacting real services.
+const realFetch = globalThis.fetch;
+try {
+  const baseline = {
+    database: true,
+    auth: true,
+    storage: true,
+    listings: 0,
+    directSignupClosed: true,
+    emailOnly: true,
+    privateBucket: true,
+  };
+  for (const [override, expected] of [
+    [{}, "ok"],
+    [{ directSignupClosed: false }, "configuration_required"],
+    [{ emailOnly: false }, "configuration_required"],
+    [{ privateBucket: false }, "configuration_required"],
+    [{ privateBucket: null }, "unverified"],
+    [{ listings: "invalid" }, "unverified"],
+  ]) {
+    globalThis.fetch = async (url, options) => {
+      assert.equal(new URL(url).pathname, "/functions/v1/piik-status");
+      assert.equal(options.headers["x-piik-check"], "test-only");
+      return Response.json({
+        ...baseline,
+        ...override,
+        extra: "do-not-forward",
+      });
+    };
+    const response = await worker.fetch(new Request(root + "/health"), {
+      PIIK_STATUS: "test-only",
+    });
+    const body = await response.json();
+    assert.equal(body.status, expected);
+    assert.equal(body.accounts, false);
+    assert.equal(body.extra, undefined);
+    assert.equal(response.status, expected === "unverified" ? 503 : 200);
+  }
+} finally {
+  globalThis.fetch = realFetch;
+}
 const server = createServer(async (req, res) => {
   const r = await worker.fetch(
     new Request(root + req.url, { method: req.method }),

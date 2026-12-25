@@ -1,5 +1,6 @@
+import { authPolicy } from "../market/provider-policy.mjs";
 // Interactive configuration check. No email, account or object is created.
-import { hostedSettings, mailer } from "../market/services.mjs";
+import { bucketReady, hostedSettings, mailer } from "../market/services.mjs";
 import { env, local, gate, data, db, transaction } from "../market/core.mjs";
 if (local || !hostedSettings()) throw Error("Invalid staging settings");
 const check = async (name, fn) => {
@@ -46,24 +47,10 @@ try {
   await check("Supabase Auth settings", async () => {
     const res = await api("/auth/v1/settings");
     const settings = await res.json();
-    return (
-      res.ok &&
-      settings.disable_signup === true &&
-      settings.external?.email === true &&
-      !settings.external?.phone &&
-      !settings.external?.anonymous
-    );
+    const { directSignupClosed, emailOnly } = authPolicy(settings);
+    return res.ok && directSignupClosed && emailOnly;
   });
-  await check("Private WebP bucket", async () => {
-    const res = await api("/storage/v1/bucket/piik-photos"),
-      b = await res.json();
-    return (
-      res.ok &&
-      b.public === false &&
-      b.file_size_limit === 350000 &&
-      b.allowed_mime_types?.join() === "image/webp"
-    );
-  });
+  await check("Private WebP bucket", () => bucketReady());
   await check("SMTP TLS and login", () => mailer().verify());
   await check("Turnstile secret rejection test", async () => {
     const r = await fetch(

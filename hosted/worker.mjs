@@ -25,11 +25,27 @@ export default {
           },
         );
         const data = await r.json();
-        if (!r.ok || !data.database || !data.auth || !data.storage)
+        if (
+          !r.ok ||
+          data.database !== true ||
+          data.auth !== true ||
+          data.storage !== true ||
+          !Number.isSafeInteger(data.listings) ||
+          data.listings < 0 ||
+          ![data.directSignupClosed, data.emailOnly, data.privateBucket].every(
+            (v) => typeof v === "boolean",
+          )
+        )
           throw Error();
         return Response.json(
           {
-            status: "ok",
+            status:
+              data.directSignupClosed && data.emailOnly && data.privateBucket
+                ? "ok"
+                : "configuration_required",
+            directSignupClosed: data.directSignupClosed,
+            emailOnly: data.emailOnly,
+            privateBucket: data.privateBucket,
             accounts: false,
             database: true,
             auth: true,

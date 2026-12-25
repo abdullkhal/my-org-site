@@ -1,7 +1,8 @@
+import { authPolicy } from "./provider-policy.mjs";
 import { TOTP, Secret } from "otpauth";
 import { rateLimit } from "express-rate-limit";
 import { randomUUID } from "node:crypto";
-import { verifyBot, mailer, hostedSettings } from "./services.mjs";
+import { bucketReady, verifyBot, mailer, hostedSettings } from "./services.mjs";
 import {
   gate,
   data,
@@ -74,14 +75,13 @@ let maintenanceAt = 0,
 async function authReady() {
   if (Date.now() < authCheckUntil) return providerReady;
   if (!checking)
-    checking = provider("/settings", undefined, "GET")
-      .then((settings) => {
-        providerReady =
-          settings?.disable_signup === true &&
-          settings.external?.email === true &&
-          Object.entries(settings.external).every(
-            ([k, v]) => k === "email" || !v,
-          );
+    checking = Promise.all([
+      provider("/settings", undefined, "GET"),
+      bucketReady(),
+    ])
+      .then(([settings, bucket]) => {
+        const { directSignupClosed, emailOnly } = authPolicy(settings);
+        providerReady = directSignupClosed && emailOnly && bucket;
         authCheckUntil = Date.now() + 60000;
         return providerReady;
       })
@@ -101,7 +101,11 @@ export async function session(r, s, next) {
     r.sid = hash(raw || "");
     try {
       if (!local)
-        need(await authReady(), "Check authentication settings.", 503);
+        need(
+          await authReady(),
+          "Check authentication and storage settings.",
+          503,
+        );
       await gate(async (q) => {
         const markets = await q`select * from markets where active`;
         r.active = markets.map((m) => m.code);

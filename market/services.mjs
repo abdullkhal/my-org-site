@@ -1,3 +1,4 @@
+import { privateBucket } from "./provider-policy.mjs";
 import nodemailer from "nodemailer";
 import { env, origin, need, local, email, transaction, hash } from "./core.mjs";
 
@@ -93,6 +94,24 @@ export async function verifyBot(
     need(false, "Security check unavailable. Try again shortly.", 503);
   }
 }
+export async function bucketReady(request = fetch, config = env) {
+  const res = await request(
+    new URL("/storage/v1/bucket/piik-photos", config.AUTH_URL),
+    {
+      headers: {
+        apikey: config.AUTH_KEY,
+        Authorization: "Bearer " + config.AUTH_KEY,
+      },
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    },
+  );
+  if (!res.ok) {
+    await res.body?.cancel();
+    return false;
+  }
+  return privateBucket(await res.json());
+}
 export async function syncPhoto(job, request = fetch, config = env) {
   const root =
     new URL(config.AUTH_URL).origin + "/storage/v1/object/piik-photos";
@@ -113,10 +132,16 @@ export async function syncPhoto(job, request = fetch, config = env) {
       },
       body,
     });
-  if (!job.remove)
+  if (!job.remove) {
     need(
       job.data && job.data.length <= 350000 && hash(job.data) === job.digest,
     );
+    need(
+      await bucketReady(request, config),
+      "Private storage unavailable.",
+      503,
+    );
+  }
   const res = job.remove
     ? await send(
         root,
@@ -128,7 +153,7 @@ export async function syncPhoto(job, request = fetch, config = env) {
   await res.body?.cancel();
   need(res.ok, "Storage unavailable.", 503);
 }
-// Hold one tombstone lock through delivery. Repeating a upsert or delete after a
+// Hold one tombstone lock through delivery. Repeating an upsert or delete after a
 // dropped connection is safe. Deletions take priority and retry independently.
 export async function drain() {
   return transaction("piik_media", null, async (q) => {
