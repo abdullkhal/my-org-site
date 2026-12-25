@@ -103,6 +103,7 @@ const digest = async (value) =>
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
 async function guest(request, env, headers) {
+  headers["Referrer-Policy"]="same-origin";
   const url = new URL(request.url),
     post = request.method === "POST";
   const render = (content, status = 200) => {
