@@ -1,5 +1,3 @@
-import multer from "multer";
-import sharp from "sharp";
 import {
   uuid,
   access,
@@ -141,7 +139,7 @@ function fields(b, kind, market) {
       deal === "Sale" ? "Once" : one(b.period, ["Monthly", "Weekly", "Yearly"]),
   };
 }
-export function postRoutes(app) {
+export function postRoutes(app, upload, processPhoto) {
   app.post(
     "/post",
     action(async (q, b, u, r) => {
@@ -236,15 +234,11 @@ export function postRoutes(app) {
       return manage(p);
     }),
   );
-  const upload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 5000000, files: 1, fields: 4, fieldSize: 200 },
-  }).single("image");
   app.post(
     "/photo",
     (r, s, n) => {
       access(r);
-      upload(r, s, n);
+      return upload(r, s, n);
     },
     action(async (q, b, u, r) => {
       const p = await owned(q, b.id, true),
@@ -259,28 +253,7 @@ export function postRoutes(app) {
       );
       let data;
       try {
-        const im = sharp(f.buffer, {
-          limitInputPixels: 20000000,
-          failOn: "warning",
-        });
-        const m = await im.metadata();
-        if (
-          !["jpeg", "png", "webp"].includes(m.format) ||
-          "image/" + m.format !== f.mimetype ||
-          m.pages > 1 ||
-          Math.min(m.width, m.height) < 96
-        )
-          throw Error();
-        data = await im
-          .rotate()
-          .resize(1440, 1080, { fit: "inside", withoutEnlargement: true })
-          .webp({ quality: 79 })
-          .toBuffer();
-        if (data.length > 350000)
-          data = await sharp(data)
-            .resize(1000, 800, { fit: "inside" })
-            .webp({ quality: 68 })
-            .toBuffer();
+        data = await processPhoto(f);
       } catch {
         need(
           false,

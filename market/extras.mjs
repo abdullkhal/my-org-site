@@ -39,7 +39,7 @@ const policiesMap = {
     "Terms of use",
     [
       "Using PIIK",
-      "PIIK provides a place to publish property information, seek premises and contact advertisers. Users make their own decisions. PIIK does not represent either party, negotiate, hold funds, handle deposits or collect commissions.",
+      "PIIK is a founder-operated online platform. It is not a licensed estate agency. Contact info@piikkenya.com. PIIK provides a place to publish property information, seek premises and contact advertisers. Users make their own decisions. PIIK does not represent either party, negotiate, hold funds, handle deposits or collect commissions.",
     ],
     [
       "Your account",
@@ -58,7 +58,7 @@ const policiesMap = {
     "Privacy notice",
     [
       "What is processed",
-      "Account details, email control, consent records, posts, photos, saved searches, messages, offers and agency records support the services you choose. Technical connection data is used for delivery, security and abuse prevention. Do not send identity documents or private financial records.",
+      "PIIK is founder-operated. For privacy enquiries contact info@piikkenya.com. The following account services apply only in activated markets. Account details, email control, consent records, posts, photos, saved searches, messages, offers and agency records support the services you choose. Technical connection data is used for delivery, security and abuse prevention. Do not send identity documents or private financial records.",
     ],
     [
       "Purpose and basis",
@@ -66,11 +66,11 @@ const policiesMap = {
     ],
     [
       "Who sees it",
-      "Approved listing and profile details including chosen business contacts are public. Other conversation participants and authorised agency members see relevant messages. Agency notes are private to that workspace. Staff review flagged content and submitted evidence. We do not sell contact lists.",
+      "Guest requests are private to the PIIK team. Listing enquiries go to the advertiser or their team. Guest enquiries and requests expire after 30 days and are removed during cleanup. Approved listing and profile details including chosen business contacts are public. Other conversation participants and authorised agency members see relevant messages. Agency notes are private to that workspace. Staff review flagged content and submitted evidence. We do not sell contact lists.",
     ],
     [
       "Hosting and transfers",
-      "The isolated environment uses PostgreSQL, Supabase Auth and a private mail sink for synthetic tests. Live hosting, security and mail providers, countries, processor contracts and transfer safeguards must be identified before public registration opens.",
+      "Public pages use Cloudflare-backed hosting. The marketplace database and authentication service are hosted by Supabase in Ireland. PIIK Assistant processes questions in this browser. External links open independent sites under their own policies. Downloaded drafts stay on your device.",
     ],
     [
       "Retention",
@@ -339,7 +339,7 @@ export function extras(app) {
       layout(r, "About PIIK", [
         heading("About PIIK"),
         panel("Property across East Africa and the Horn", [
-          h`<p>PIIK connects people looking for homes, land and working spaces with the people who advertise and manage them. Our calculators, checklists and Kenya guides are open to everyone. We do not handle deposits or negotiate transactions.</p>`,
+          h`<p>PIIK is a founder-operated online platform. Contact info@piikkenya.com. PIIK connects people looking for homes, land and working spaces with the people who advertise and manage them. Our calculators, checklists and Kenya guides are open to everyone. We do not handle deposits or negotiate transactions.</p>`,
           row(
             link("/markets", "Markets"),
             link("/help", "Help centre"),

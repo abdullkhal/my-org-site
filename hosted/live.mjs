@@ -41,27 +41,37 @@ contains(await visit("/mortgage.html"), "Mortgage");
 const status = JSON.parse(await visit("/health"));
 assert.ok(status.database && status.auth && status.storage && !status.accounts);
 console.log(status.status);
-contains(await visit("/guest"), "Send private enquiry");
-assert.ok(cookie);
-const body = {
-  action: "send",
-  nickname: "Noor",
-  topic: "Viewing",
-  contact: "inbox",
-};
-await visit("/guest", 403, body, "https://example.test");
-await visit("/guest", 400, { ...body, nickname: "" });
-await visit("/guest", 400, { ...body, contact: "" });
-await visit("/guest", 303, body);
-try {
-  contains(await visit("/guest"), "Enquiry received");
+for (const path of [
+  "/join",
+  "/signin",
+  "/new/listing",
+  "/guest",
+  "/request",
+  "/dashboard",
+]) {
+  const r = await fetch(root + path, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(25000),
+  });
+  console.log("Backend", path, r.status, r.headers.get("x-piik-route"));
+  assert.equal(r.headers.get("x-piik-route"), "market");
+  if (path === "/dashboard") {
+    assert.equal(r.status, 303);
+    assert.ok(r.headers.get("location").endsWith("/signin"));
+    continue;
+  }
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.ok(!html.includes('method="post"'));
   contains(
-    await visit("/guest", 200, null, root, true),
-    "Send private enquiry",
+    html,
+    path === "/join" || path === "/signin"
+      ? "Account access is closed"
+      : "Prepare a private draft",
   );
-  await visit("/guest", 409, body);
-} finally {
-  await visit("/guest", 303, { action: "withdraw" });
 }
-contains(await visit("/guest"), "Send private enquiry");
-console.log("Live guest intake, validation, privacy and removal passed");
+for (const path of ["/join", "/signin", "/post", "/guest"])
+  await visit(path, 403, {});
+console.log(
+  "Live market route dispatch, session protection and data collection gates passed",
+);

@@ -1,3 +1,4 @@
+import { prepare } from "./assist.mjs";
 import {
   one,
   access,
@@ -293,7 +294,7 @@ export function formRoutes(app) {
       layout(
         r,
         title,
-        h`<section class="narrow panel stack"><h1>${title}</h1>${r.active.length ? [local && h`<p class="notice">Private test environment. Use fictitious details and an address ending in .test only.</p>`, form(r.path, fields, submit), extra] : h`<p>Accounts are currently unavailable. Browse property tools without signing in.</p>`}</section>`,
+        h`<section class="narrow panel stack"><h1>${title}</h1>${r.active.length ? [local && h`<p class="notice">Private test environment. Use fictitious details and an address ending in .test only.</p>`, form(r.path, fields, submit), extra] : h`<p>Account access is closed while we complete privacy and registration checks. You can still prepare a listing on your device or search for property.</p>${row(btn("/new/listing", "Prepare a listing"), link("/assistant", "PIIK Assistant"))}`}</section>`,
       ),
     );
   });
@@ -438,6 +439,8 @@ export function formRoutes(app) {
     );
   });
   app.get(["/new/:kind", "/edit/:id"], async (r, s) => {
+    if (!r.user && !r.params.id && r.params.kind === "listing")
+      return s.send(prepare(r, "listing"));
     const u = access(r);
     const [p, groups] = await data(u, async (q) => [
       r.params.id

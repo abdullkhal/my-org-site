@@ -1,7 +1,20 @@
 import postgres from "postgres";
 import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
-export const env = process.env,
+export const edge =
+  typeof Deno !== "undefined" && !!Deno.env.get("SUPABASE_DB_URL");
+export const env = edge
+    ? {
+        ...Deno.env.toObject(),
+        STAGE: "edge",
+        DATABASE_URL: Deno.env.get("SUPABASE_DB_URL"),
+        AUTH_URL: Deno.env.get("SUPABASE_URL") + "/auth/v1",
+        AUTH_KEY: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
+        ORIGIN:
+          Deno.env.get("PIIK_ORIGIN") ||
+          "https://piik-v6-staging.maltedlabel64.chatgpt.site",
+      }
+    : process.env,
   local = env.STAGE === "local",
   origin = env.ORIGIN || "http://127.0.0.1:3000";
 export const markets = { KE: "Kenya", ET: "Ethiopia", SO: "Somalia" },
@@ -48,11 +61,11 @@ export const amount = (x, required = false) =>
         .parse(x);
 export const db = env.DATABASE_URL
   ? postgres(env.DATABASE_URL, {
-      max: 6,
+      max: edge ? 1 : 6,
       prepare: false,
       connect_timeout: 5,
       idle_timeout: 20,
-      ssl: local ? false : { rejectUnauthorized: true },
+      ...(edge ? {} : { ssl: local ? false : { rejectUnauthorized: true } }),
       onnotice: () => {},
     })
   : null;
@@ -63,6 +76,7 @@ export function transaction(role, user, fn) {
     503,
   );
   return db.begin(async (q) => {
+    if (edge) await q.unsafe("set local role piik_runtime");
     await q.unsafe("set local role " + role);
     await q.unsafe(
       "set local search_path=piik,pg_catalog; set local statement_timeout='6s'",

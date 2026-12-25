@@ -1,9 +1,9 @@
 import { authPolicy } from "./provider-policy.mjs";
 import { TOTP, Secret } from "otpauth";
-import { rateLimit } from "express-rate-limit";
 import { randomUUID } from "node:crypto";
 import { bucketReady, verifyBot, mailer, hostedSettings } from "./services.mjs";
 import {
+  edge,
   gate,
   data,
   db,
@@ -174,13 +174,7 @@ function mfa(a, b) {
   return step;
 }
 const optMail = (v) => (typeof v === "string" ? v.trim().toLowerCase() : "");
-export function authRoutes(app) {
-  const throttle = rateLimit({
-    limit: local ? 100 : 15,
-    windowMs: 900000,
-    standardHeaders: true,
-    legacyHeaders: false,
-  });
+export function authRoutes(app, throttle) {
   app.post(
     [
       "/join",
@@ -195,6 +189,13 @@ export function authRoutes(app) {
     throttle,
     async (r, s, next) => {
       need(r.active.length, "Account access is currently unavailable.", 503);
+      if (edge) {
+        const [rate] = await gate(
+          (q) =>
+            q`select throttle(${hash("account-ip:" + r.ip)},15,900) allowed`,
+        );
+        need(rate.allowed, "Wait 15 minutes before trying again.", 429);
+      }
       const target = optMail(r.body?.email) || r.user?.id || r.ip;
       const threshold = ["/recover", "/challenge"].includes(r.path) ? 4 : 10;
       const [result] = await gate(

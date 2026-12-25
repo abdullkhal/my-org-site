@@ -1,3 +1,6 @@
+import sharp from "sharp";
+import multer from "multer";
+import { assistRoutes } from "./assist.mjs";
 import { guestRoutes } from "./guest.mjs";
 import express from "express";
 import helmet from "helmet";
@@ -183,11 +186,47 @@ app.get("/sitemap.xml", async (r, s) => {
       ),
   );
 });
-authRoutes(app);
-postRoutes(app);
+const throttle = rateLimit({
+  limit: local ? 100 : 15,
+  windowMs: 900000,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+authRoutes(app, throttle);
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5000000, files: 1, fields: 4, fieldSize: 200 },
+}).single("image");
+postRoutes(app, upload, async (f) => {
+  let data;
+  const im = sharp(f.buffer, {
+    limitInputPixels: 20000000,
+    failOn: "warning",
+  });
+  const m = await im.metadata();
+  if (
+    !["jpeg", "png", "webp"].includes(m.format) ||
+    "image/" + m.format !== f.mimetype ||
+    m.pages > 1 ||
+    Math.min(m.width, m.height) < 96
+  )
+    throw Error();
+  data = await im
+    .rotate()
+    .resize(1440, 1080, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 79 })
+    .toBuffer();
+  if (data.length > 350000)
+    data = await sharp(data)
+      .resize(1000, 800, { fit: "inside" })
+      .webp({ quality: 68 })
+      .toBuffer();
+  return data;
+});
 opsRoutes(app);
 crmRoutes(app);
 guestRoutes(app);
+assistRoutes(app);
 publicRoutes(app);
 formRoutes(app);
 business(app);

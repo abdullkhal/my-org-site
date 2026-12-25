@@ -306,3 +306,50 @@ document
     form.append(input);
   }
 })();
+(() => {
+  const wrap = document.querySelector("#local-draft");
+  if (!wrap) return;
+  const items = [...wrap.querySelectorAll("[name]")],
+    msg = wrap.querySelector("[role=status]");
+  wrap.querySelector("[data-save-draft]").onclick = () => {
+    for (const item of items) if (!item.reportValidity()) return;
+    const draft = {
+      ...wrap.dataset,
+      fields: Object.fromEntries(items.map((item) => [item.name, item.value])),
+    };
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(draft)], { type: "application/json" }),
+    );
+    a.download = "piik-" + draft.kind + "-" + draft.market + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    msg.textContent =
+      "Draft prepared on this device. It has not been submitted.";
+  };
+  wrap.querySelector("#open-draft").onchange = async (e) => {
+    try {
+      const f = e.target.files[0];
+      if (!f || f.size > 25000) throw Error();
+      const draft = JSON.parse(await f.text());
+      if (
+        draft.kind !== wrap.dataset.kind ||
+        draft.market !== wrap.dataset.market
+      )
+        throw Error();
+      for (const el of items) {
+        const v = draft.fields[el.name];
+        if (
+          typeof v !== "string" ||
+          v.length > 1600 ||
+          (el.options && ![...el.options].some((o) => o.value === v))
+        )
+          throw Error();
+      }
+      for (const el of items) el.value = draft.fields[el.name];
+      msg.textContent = "Draft opened on this device.";
+    } catch {
+      msg.textContent = "Choose a valid PIIK draft for this market and page.";
+    }
+  };
+})();

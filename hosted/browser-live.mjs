@@ -48,28 +48,83 @@ try {
     assert.ok((await stat(await download.path())).size > 1000);
     console.log(label, "passed");
   }
-  await go("/guest");
-  await page.selectOption("[name=nickname]", "Alex");
-  await page.selectOption("[name=topic]", "Costs");
-  await page.check("[name=contact]");
-  const send = async (text) => {
-    const [r] = await Promise.all([
-      page.waitForResponse(
-        (r) => r.request().method() === "POST" && r.url() === root + "/guest",
-      ),
-      page.getByText(text, { exact: true }).click(),
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await go("/");
+    for (const label of [
+      "Sign In",
+      "Create Account",
+      "List Property",
+      "PIIK Assistant",
+    ]) {
+      const button = page
+        .locator(".quicklinks")
+        .getByText(label, { exact: true });
+      const box = await button.boundingBox();
+      assert.ok(
+        box &&
+          box.width > 0 &&
+          box.x >= 0 &&
+          box.x + box.width <= width &&
+          box.y < 300,
+        label + " " + width,
+      );
+    }
+  }
+  console.log("Desktop and mobile navigation passed");
+  await page.locator(".quicklinks").getByText("PIIK Assistant").click();
+  await page.fill(
+    "#guide-query input",
+    "Rent a 2 bedroom flat in Nairobi under 50,000",
+  );
+  await page.click("#guide-run");
+  const search = new URL(
+    await page
+      .locator("#guide-answer a")
+      .first()
+      .evaluate((a) => a.href),
+  );
+  for (const [key, value] of Object.entries({
+    location: "Nairobi",
+    deal: "Rent",
+    beds: "2",
+    category: "Apartment",
+    budget: "50000.00",
+  }))
+    assert.equal(search.searchParams.get(key), value, key);
+  assert.ok(
+    (await page.locator('#guide-external a[rel~="noreferrer"]').count()) >= 1,
+  );
+  console.log("Assistant parsing and external attribution passed");
+  for (const path of ["/guest", "/request", "/new/listing"]) {
+    await go(path);
+    const sent = [];
+    const observe = (r) => {
+      if (r.method() !== "GET" || r.url().includes("PrivateTest"))
+        sent.push(r.method());
+    };
+    page.on("request", observe);
+    await page.fill("#local-draft [name=title]", "PrivateTest");
+    await page.fill("#local-draft [name=city]", "Nairobi");
+    if (path !== "/guest")
+      await page.fill("#local-draft [name=price]", "50000");
+    await page.fill("#local-draft [name=description]", "PrivateTest notes");
+    const [dl] = await Promise.all([
+      page.waitForEvent("download"),
+      page.click("[data-save-draft]"),
     ]);
-    assert.equal(r.status(), 303);
-    await page.waitForLoadState();
-  };
-  await send("Send private enquiry");
-  await page.getByText(/Enquiry received/).waitFor();
-  await page.reload();
-  await page.getByText(/Enquiry received/).waitFor();
-  await send("Delete enquiry");
-  await page.getByText("Send private enquiry").waitFor();
+    await page.fill("#local-draft [name=title]", "");
+    await page.setInputFiles("#open-draft", await dl.path());
+    await page.getByText("Draft opened on this device.").waitFor();
+    assert.equal(
+      await page.inputValue("#local-draft [name=title]"),
+      "PrivateTest",
+    );
+    page.off("request", observe);
+    assert.deepEqual(sent, []);
+  }
+  console.log("Three local draft round trips, no uploads");
   assert.deepEqual(errors, []);
-  console.log("Browser guest write, reload and deletion passed");
 } finally {
   await browser.close();
 }

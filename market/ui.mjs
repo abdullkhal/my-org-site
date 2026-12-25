@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
-import { markets, curr, local, origin, costs, price } from "./core.mjs";
+import { edge, markets, curr, local, origin, costs, price } from "./core.mjs";
 import { url } from "./posts.mjs";
 class Html {
   constructor(value) {
@@ -27,6 +27,10 @@ export const esc = (v) =>
 export const h = (parts, ...vals) =>
   raw(parts.reduce((s, p, i) => s + p + esc(vals[i]), ""));
 const icons = new Map();
+export function loadIcons(source) {
+  for (const [name, svg] of Object.entries(source))
+    icons.set(name, raw(svg.replace("<svg", '<svg aria-hidden="true"')));
+}
 export function icon(name) {
   if (!icons.has(name))
     icons.set(
@@ -93,7 +97,7 @@ export const form = (
   cls = "stack",
   multipart = false,
 ) =>
-  h`<form method="post" class="${cls}" action="${action}" ${multipart ? raw('enctype="multipart/form-data"') : ""}>${hidden("once", randomUUID())}${fields}${submit && button(submit)}</form>`;
+  h`<form method="post" class="${cls}" action="${action}" ${edge && action === "/photo" ? "data-edge" : ""} ${multipart ? raw('enctype="multipart/form-data"') : ""}>${hidden("once", randomUUID())}${fields}${submit && button(submit)}</form>`;
 export const small = (path, vals, title, cls = "light") =>
   form(
     path,
@@ -192,12 +196,15 @@ export function header(r) {
     link(p, l),
   )}${r.community.includes(m) && link(route("/community", m), "Community")}</div></details>`;
   const links = nav.map(([text, path]) => link(route(path, m), text));
-  const sign = r.user
-    ? link("/dashboard", "Dashboard")
-    : on
-      ? link("/signin", "Sign in")
-      : "";
-  return h`<a class="skip" href="#main">Skip to content</a><header class="top"><div class="wrap">${logo}<nav class="desktop" aria-label="Main">${links}${link(m === "KE" ? "/tools.html" : route("/tools.html", m), "Tools")}${more}</nav><div class="account"><details class="drop country"><summary><span aria-hidden="true">${flags[m]}</span> ${markets[m]} ${icon("chevron-down")}</summary><div>${Object.entries(markets).map(([k, v]) => link(route(["/properties", "/requests", "/professionals", "/markets"].includes(r.path) ? r.path : "/", k), v))}<label class="lang-picker" hidden>Search language<select id="piik-language"><option value="en">English</option><option value="sw" lang="sw">Kiswahili</option><option value="so" lang="so">Soomaali</option><option value="am" lang="am">አማርኛ</option></select></label></div></details><span class="desktop">${sign}</span>${on ? btn(route("/new/listing", m), h`${icon("plus")} List property <span>free</span>`) : btn("/studio", "Create poster")}<details class="drop mobile"><summary aria-label="Menu">${icon("menu")}</summary><div>${sign}${links}${link(m === "KE" ? "/tools.html" : route("/tools.html", m), "Tools")}${more}</div></details></div></div></header>`;
+  const sign = r.user ? link("/dashboard", "Dashboard") : "";
+  const actions = h`<nav class="quicklinks" aria-label="Marketplace"><div class="wrap">
+   ${link(route("/assistant", m), "PIIK Assistant", "assistant-link")}
+   ${link(route("/request", m), "Request property", "request-link")}
+   ${link(route("/guest", m), "Guest enquiry", "request-link")}
+   ${r.user ? link("/dashboard", "Dashboard") : [link(route("/signin", m), "Sign In"), link(route("/join", m), "Create Account")]}
+   ${btn(route("/new/listing", m), "List Property")}
+  </div></nav>`;
+  return h`<a class="skip" href="#main">Skip to content</a><header class="top"><div class="wrap">${logo}<nav class="desktop" aria-label="Main">${links}${link(m === "KE" ? "/tools.html" : route("/tools.html", m), "Tools")}${more}</nav><div class="account"><details class="drop country"><summary><span aria-hidden="true">${flags[m]}</span> ${markets[m]} ${icon("chevron-down")}</summary><div>${Object.entries(markets).map(([k, v]) => link(route(["/properties", "/requests", "/professionals", "/markets"].includes(r.path) ? r.path : "/", k), v))}<label class="lang-picker" hidden>Search language<select id="piik-language"><option value="en">English</option><option value="sw" lang="sw">Kiswahili</option><option value="so" lang="so">Soomaali</option><option value="am" lang="am">አማርኛ</option></select></label></div></details>${btn("/studio", "Create poster")}<details class="drop mobile"><summary aria-label="Menu">${icon("menu")}</summary><div>${sign}${links}${link(m === "KE" ? "/tools.html" : route("/tools.html", m), "Tools")}${more}</div></details></div></div></header>${actions}`;
 }
 export function layout(r, title, body, opts = {}) {
   const canonical = origin + (opts.url || r.path);
@@ -207,7 +214,7 @@ export function layout(r, title, body, opts = {}) {
   const image = origin + (opts.image || "/assets/imagery/residence-1024.webp");
   return (
     "<!doctype html>" +
-    h`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | PIIK</title><meta name="description" content="${description}"><link rel="icon" href="/assets/favicon.svg"><link rel="canonical" href="${canonical}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="${image}"><link rel="alternate" type="application/rss+xml" href="/feed.xml" title="PIIK Weekly"><link rel="stylesheet" href="/ui/main.css"><script src="/ui/site.js" defer></script></head><body>${header(r)}<main id="main" class="${opts.home ? "" : "wrap inner"}">${body}</main>${footer(r)}</body></html>`
+    h`<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | PIIK</title><meta name="description" content="${description}"><link rel="icon" href="/assets/favicon.svg"><link rel="canonical" href="${canonical}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:url" content="${canonical}"><meta property="og:image" content="${image}"><link rel="alternate" type="application/rss+xml" href="/feed.xml" title="PIIK Weekly"><link rel="stylesheet" href="/ui/main.css"><script src="/ui/site.js" defer></script><script src="/ui/photo.js" defer></script></head><body>${header(r)}<main id="main" class="${opts.home ? "" : "wrap inner"}">${body}</main>${footer(r)}</body></html>`
   );
 }
 export function workspace(r) {

@@ -295,6 +295,17 @@ export function business(app) {
             ]),
           ),
         ),
+        h`<h2>Private guest requests</h2>`,
+        grid(
+          (
+            await q`select * from private_requests order by received limit 50`
+          ).map((item) =>
+            panel(item.purpose + " · " + item.market, [
+              h`<p>${item.message}</p><p>${item.display_name} · ${item.contact} (unverified)</p><small>Private · expires ${date(item.expires)}</small>`,
+              form("/resolve-request", [id(item)], "Resolve and delete"),
+            ]),
+          ),
+        ),
         h`<h2>Reports, appeals & privacy requests</h2>`,
         grid(
           reports.map((x) =>

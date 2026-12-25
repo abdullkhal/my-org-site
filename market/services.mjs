@@ -1,6 +1,15 @@
 import { privateBucket } from "./provider-policy.mjs";
 import nodemailer from "nodemailer";
-import { env, origin, need, local, email, transaction, hash } from "./core.mjs";
+import {
+  edge,
+  env,
+  origin,
+  need,
+  local,
+  email,
+  transaction,
+  hash,
+} from "./core.mjs";
 
 export function hostedSettings(config = env, site = origin) {
   try {
@@ -13,14 +22,17 @@ export function hostedSettings(config = env, site = origin) {
       u.protocol === "https:" &&
       /^[a-z0-9]{20}$/.test(ref) &&
       config.AUTH_URL === "https://" + ref + ".supabase.co/auth/v1" &&
-      ["postgres:", "postgresql:"].includes(db.protocol) &&
-      !db.search &&
-      !db.hash &&
-      ((db.hostname === "db." + ref + ".supabase.co" &&
-        db.username === "piik_runtime") ||
-        (db.hostname.endsWith(".pooler.supabase.com") &&
-          db.username === "piik_runtime." + ref)) &&
-      !!db.password &&
+      ((edge &&
+        config === env &&
+        config.DATABASE_URL === Deno.env.get("SUPABASE_DB_URL")) ||
+        (["postgres:", "postgresql:"].includes(db.protocol) &&
+          !db.search &&
+          !db.hash &&
+          ((db.hostname === "db." + ref + ".supabase.co" &&
+            db.username === "piik_runtime") ||
+            (db.hostname.endsWith(".pooler.supabase.com") &&
+              db.username === "piik_runtime." + ref)) &&
+          !!db.password)) &&
       !!config.AUTH_KEY &&
       /^[a-z0-9.-]+$/i.test(config.SMTP_HOST) &&
       ["465", "587"].includes(config.SMTP_PORT) &&

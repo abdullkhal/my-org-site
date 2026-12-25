@@ -5,13 +5,29 @@ export default {
     const headers = {
       "Content-Security-Policy": assets.csp,
       "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
+      "Referrer-Policy": "same-origin",
       "Cache-Control": "private, no-store",
       "X-Robots-Tag": "noindex, nofollow",
       "X-Frame-Options": "DENY",
       "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     };
-    if (pathname === "/guest") return guest(request, env, headers);
+    const write = request.method === "POST";
+    if (
+      env.PIIK_MARKET &&
+      (write || ["HEAD", "GET"].includes(request.method)) &&
+      (write ||
+        /^\/(?:signin|join|new|edit|manage|account|dashboard|request|guest|recover|reset|image|pro|property|wanted|topic|crm|crm\.csv|saved|team|offers|inbox|catalogue|admin|export)(?:\/|$)/.test(
+          pathname,
+        ) ||
+        (env.PIIK_LIVE === "yes" &&
+          (pathname === "/" ||
+            /^\/(?:index.html|studio|properties|professionals|requests|report|community|compare)$/.test(
+              pathname,
+            ))))
+    ) {
+      const response = await market(request, env, { ...headers });
+      if (response) return response;
+    }
     if (!["GET", "HEAD"].includes(request.method))
       return new Response(null, { status: 405, headers });
     if (pathname === "/health") {
@@ -89,148 +105,128 @@ function decode(body) {
   return result;
 }
 
-const escapeHTML = (value) =>
-  String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-const digest = async (value) =>
-  Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
-    ),
-    (b) => b.toString(16).padStart(2, "0"),
-  ).join("");
-async function guest(request, env, headers) {
-  headers["Referrer-Policy"]="same-origin";
+const types = {
+  html: "text/html; charset=utf-8",
+  webp: "image/webp",
+  json: "application/json",
+  text: "text/plain; charset=utf-8",
+  csv: "text/csv; charset=utf-8",
+};
+async function market(request, env, headers) {
   const url = new URL(request.url),
-    post = request.method === "POST";
-  const render = (content, status = 200) => {
-    const page = assets["/help"][1]
-      .replace(
-        /<main[\s\S]*?<\/main>/,
-        () =>
-          '<main id="main" class="wrap inner"><div class="heading"><h1>Guest enquiry</h1></div><section class="panel stack">' +
-          content +
-          "</section></main>",
-      )
-      .replace(/<title>.*?<\/title>/, "<title>Guest enquiry | PIIK</title>");
-    return new Response(request.method === "HEAD" ? null : page, {
-      status,
-      headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
-    });
+    write = request.method === "POST";
+  const fail = (status) =>
+    new Response(
+      "This action is unavailable. Return to PIIK and try again later.",
+      { headers, status },
+    );
+  const open =
+    env.PIIK_LIVE === "yes" && url.origin === "https://piikkenya.com";
+  if (write && (!open || request.headers.get("origin") !== url.origin))
+    return fail(403);
+  if (url.search.length > 4096 || url.pathname.length > 250) return fail(414);
+  const session =
+    open &&
+    request.headers
+      .get("cookie")
+      ?.match(/(?:^|;\s*)__Host-piik=([\w-]{43})(?:;|$)/);
+  const upstream = {
+    "x-piik-key": env.PIIK_MARKET,
+    "x-piik-method": write ? "POST" : "GET",
+    "x-piik-origin": url.origin,
+    "x-piik-path": url.pathname,
+    "x-piik-query": url.search.slice(1),
+    "x-piik-session": session ? "__Host-piik=" + session[1] : "",
   };
-  const error = (message, status) =>
-    render(
-      '<p role="alert">' +
-        message +
-        '</p><a href="/guest">Return to enquiries</a>',
-      status,
-    );
-  const session = request.headers
-    .get("cookie")
-    ?.match(/(?:^|;\s*)__Host-piik-inbox=([a-f0-9]{64})(?:;|$)/)?.[1];
-  if (!["HEAD", "GET", "POST"].includes(request.method))
-    return error("Method unavailable.", 405);
-  if (post && (!session || request.headers.get("origin") !== url.origin))
-    return error("Reopen the enquiry page to continue.", 403);
-  const key =
-    session ||
-    crypto.randomUUID().replaceAll("-", "") +
-      crypto.randomUUID().replaceAll("-", "");
-  if (!session)
-    headers["Set-Cookie"] =
-      "__Host-piik-inbox=" +
-      key +
-      "; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=86400";
-  const box = await digest(key);
-  let mail = null;
-  if (post || session) {
-    if (!env.PIIK_STATUS) return error("Inbox temporarily unavailable.", 503);
-    let action = "read",
-      nickname,
-      topic;
-    if (post) {
-      if (
-        !request.headers
-          .get("content-type")
-          ?.startsWith("application/x-www-form-urlencoded") ||
-        Number(request.headers.get("content-length") ?? 99999) > 1024
-      )
-        return error("Invalid submission.", 400);
-      const form = new URLSearchParams(await request.text());
-      action = form.get("action");
-      nickname = form.get("nickname");
-      topic = form.get("topic");
-      if (
-        !["send", "withdraw"].includes(action) ||
-        form.get("website") ||
-        (action === "send" &&
-          (!["Alex", "Sam", "Noor"].includes(nickname) ||
-            !["Viewing", "Costs", "Availability"].includes(topic) ||
-            form.get("contact") !== "inbox"))
-      )
-        return error(
-          "Choose a test name, topic and private contact method.",
-          400,
-        );
-    }
-    try {
-      const client = await digest(
-        env.PIIK_STATUS +
-          "|" +
-          (request.headers.get("CF-Connecting-IP") || "unknown") +
-          "|" +
-          new Date().toISOString().slice(0, 10),
-      );
-      const result = await fetch(
-        "https://ehlbybsszulxwocpcnjj.supabase.co/functions/v1/piik-status",
-        {
-          method: "POST",
-          redirect: "error",
-          signal: AbortSignal.timeout(10000),
-          headers: {
-            "Content-Type": "application/json",
-            "x-piik-check": env.PIIK_STATUS,
-          },
-          body: JSON.stringify({ box, client, action, nickname, topic }),
-        },
-      );
-      if (result.status === 429)
-        return error("Too many submissions. Please try later.", 429);
-      if (result.status === 409)
-        return error("Your enquiry is already in the inbox.", 409);
-      if (!result.ok) throw Error();
-      const data = await result.json();
-      if (post) {
-        if (action === "withdraw")
-          headers["Set-Cookie"] =
-            "__Host-piik-inbox=; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=0";
-        return new Response(null, {
-          status: 303,
-          headers: { ...headers, Location: "/guest" },
-        });
-      }
-      mail = data.mail;
-    } catch {
-      return error("Inbox temporarily unavailable. Try again shortly.", 503);
-    }
+  let body;
+  if (write) {
+    const type = request.headers.get("content-type") || "";
+    const photo = url.pathname === "/photo";
+    if (
+      !type
+        .toLowerCase()
+        .startsWith(
+          photo ? "multipart/form-data;" : "application/x-www-form-urlencoded",
+        )
+    )
+      return fail(415);
+    const limit = photo ? 360000 : 125000;
+    const length = Number(request.headers.get("content-length") || Infinity);
+    if (length > limit) return fail(413);
+    body = await request.arrayBuffer();
+    if (body.byteLength > limit) return fail(413);
+    upstream["content-type"] = type;
+    upstream["x-piik-client"] = Array.from(
+      new Uint8Array(
+        await crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(
+            env.PIIK_MARKET +
+              ":" +
+              (request.headers.get("CF-Connecting-IP") || "unknown"),
+          ),
+        ),
+      ),
+      (v) => v.toString(16).padStart(2, "0"),
+    ).join("");
   }
-  if (mail)
-    return render(
-      "<h2>Private inbox</h2><p>Enquiry received · " +
-        escapeHTML(mail.topic) +
-        " · " +
-        escapeHTML(mail.nickname) +
-        "</p><p>" +
-        escapeHTML(mail.reply || "Awaiting a reply from the staging team.") +
-        '</p><p>Return in this browser within 24 hours to check for a reply.</p><a href="/guest">Refresh inbox</a><form method="post" action="/guest"><button class="light" name="action" value="withdraw">Delete enquiry</button></form>',
+  try {
+    const res = await fetch(
+      "https://ehlbybsszulxwocpcnjj.supabase.co/functions/v1/piik-market",
+      {
+        method: "POST",
+        headers: upstream,
+        body,
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      },
     );
-  return render(`<h2>Contact the staging team</h2><p>No account needed. Use a sample name and receive replies in this browser for 24 hours. This test does not contact an advertiser.</p>
- <form class="stack" method="post" action="/guest"><label>Test name<select name="nickname" required><option value="">Choose a name</option><option>Alex</option><option>Noor</option><option>Sam</option></select></label>
- <label>Enquiry<select name="topic" required><option value="">Choose a topic</option><option>Viewing</option><option>Costs</option><option>Availability</option></select></label>
- <label hidden>Leave blank<input name="website" autocomplete="off" tabindex="-1"></label>
- <label class="tick"><input type="checkbox" name="contact" value="inbox" required><span>Use my private browser inbox for replies. Keep the secure cookie on this device.</span></label>
- <button name="action" value="send">Send private enquiry</button></form>`);
+    if (!res.ok) throw Error();
+    const reply = await res.json();
+    headers["X-PIIK-Route"] = "market";
+    if (open) {
+      headers["Content-Security-Policy"] = assets.csp
+        .replace(
+          "script-src 'self'",
+          "script-src 'self' https://challenges.cloudflare.com",
+        )
+        .replace(
+          "frame-src 'self'",
+          "frame-src 'self' https://challenges.cloudflare.com",
+        );
+      if (
+        typeof reply.cookie === "string" &&
+        /^(?:[\w-]{43})?$/.test(reply.cookie)
+      )
+        headers["Set-Cookie"] =
+          "__Host-piik=" +
+          reply.cookie +
+          "; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=" +
+          (reply.cookie ? 43200 : 0);
+    }
+    if (
+      reply.status === 303 &&
+      /^\/(?![\\/])/.test(reply.to) &&
+      new URL(reply.to, url).origin === url.origin
+    )
+      return new Response(null, {
+        status: 303,
+        headers: { ...headers, Location: reply.to },
+      });
+    if (!Object.hasOwn(types, reply.type)) return fail(503);
+    if (reply.file && /^[\w.-]+$/.test(reply.file))
+      headers["Content-Disposition"] =
+        'attachment; filename="' + reply.file + '"';
+    headers["Content-Type"] = types[reply.type];
+    return new Response(
+      request.method === "HEAD"
+        ? null
+        : reply.type === "webp"
+          ? decode(reply.body)
+          : reply.body,
+      { headers, status: reply.status },
+    );
+  } catch {
+    return !write && !open && assets[url.pathname] ? null : fail(503);
+  }
 }

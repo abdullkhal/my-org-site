@@ -108,7 +108,7 @@ const picture = await sharp("assets/imagery/residence-640.webp")
   .withMetadata()
   .toBuffer();
 test.before(async () => {
-  await sql`truncate table accounts,sources,audit cascade`;
+  await sql`truncate table accounts,sources,audit,private_requests,limits cascade`;
 });
 test.after(async () => {
   await db.end();
@@ -224,6 +224,49 @@ test("Registration-free enquiry requires consent and usable contact, deduplicate
     /Test Visitor|visitor@example.test|Could I view/,
   );
   await owner.call("/lead", { id: entry.id, remove: "yes" });
+});
+test("Guest property requests and general enquiries are staff-only and removable", async () => {
+  const form = {
+    market: "KE",
+    name: "Private Guest",
+    contact: "+254700000001",
+    body: "Near public transport",
+    purpose: "Property request",
+    city: "Kisumu",
+    deal: "Rent",
+    budget: "41000",
+    category: "House",
+    period: "Monthly",
+    consent: "yes",
+    once: randomUUID(),
+  };
+  await guest.call("/request?market=KE");
+  await guest.call("/guest", { ...form, budget: "0" }, 400);
+  await guest.call("/guest", { ...form, contact: "" }, 400);
+  await guest.call("/guest", form);
+  await guest.call("/guest", { ...form, once: randomUUID() }, 429);
+  await guest.call("/guest", {
+    ...form,
+    purpose: "Enquiry",
+    body: "Please clarify the terms",
+    once: randomUUID(),
+  });
+  const items =
+    await sql`select id from private_requests where contact=${form.contact}`;
+  assert.equal(items.length, 2);
+  assert.match(await admin.call("/admin"), /Near public transport/);
+  assert.doesNotMatch(
+    await guest.call("/requests"),
+    /Private Guest|254700000001/,
+  );
+  assert.equal(
+    (await data({ id: owner.id }, (q) => q`select * from private_requests`))
+      .length,
+    0,
+  );
+  for (const item of items)
+    await admin.call("/resolve-request", { id: item.id });
+  assert.doesNotMatch(await admin.call("/admin"), /Near public transport/);
 });
 test("scope-specific checks and professional portfolio", async () => {
   const slug = "test-" + randomUUID();
