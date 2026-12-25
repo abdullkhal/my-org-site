@@ -1,16 +1,8 @@
 // Public black-box acceptance check. Never print cookie values or response bodies.
 import assert from "node:assert/strict";
 const root = "https://piik-v6-staging.maltedlabel64.chatgpt.site";
-let cookie = "";
-async function visit(
-  path,
-  expected = 200,
-  form,
-  origin = root,
-  anonymous = false,
-) {
+async function visit(path, expected = 200, form, origin = root) {
   const headers = {};
-  if (!anonymous && cookie) headers.cookie = cookie;
   if (form) headers.origin = origin;
   const r = await fetch(root + path, {
     headers,
@@ -21,16 +13,7 @@ async function visit(
   });
   console.log(path, r.status);
   assert.equal(r.status, expected);
-  if (!anonymous) {
-    const next = r.headers
-      .getSetCookie()
-      .find((c) => c.startsWith("__Host-piik-inbox="));
-    if (next) {
-      assert.match(next, /HttpOnly/i);
-      assert.match(next, /Secure/i);
-      cookie = next.split(";")[0];
-    }
-  }
+  assert.ok(!r.headers.getSetCookie().some((c) => /^__Host-piik(?:-inbox)?=/.test(c)));
   return r.text();
 }
 const contains = (s, term) => assert.ok(s.includes(term), "Missing " + term);
@@ -40,7 +23,10 @@ contains(await visit("/studio"), 'id="poster"');
 contains(await visit("/mortgage.html"), "Mortgage");
 const status = JSON.parse(await visit("/health"));
 assert.ok(status.database && status.auth && status.storage && !status.accounts);
-console.log(status.status);
+assert.equal(status.privateBucket, true);
+assert.equal(status.emailOnly, true);
+assert.equal(typeof status.directSignupClosed, "boolean");
+console.log(status.status, "directSignupClosed", status.directSignupClosed);
 for (const path of [
   "/join",
   "/signin",
@@ -70,8 +56,9 @@ for (const path of [
       : "Prepare a private draft",
   );
 }
-for (const path of ["/join", "/signin", "/post", "/guest"])
+for (const path of ["/join", "/signin", "/post", "/guest", "/request", "/photo", "/recover", "/reset"])
   await visit(path, 403, {});
+await visit("/guest", 403, {}, "https://elsewhere.test");
 console.log(
   "Live market route dispatch, session protection and data collection gates passed",
 );

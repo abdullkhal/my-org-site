@@ -63,7 +63,8 @@ export const enabled = !!(
   env.AUTH_URL &&
   env.AUTH_KEY &&
   (local ||
-    (env.LEGAL_RELEASE === policies &&
+    ((!edge || (origin === "https://piikkenya.com" && env.SMTP_PORT === "465")) &&
+      env.LEGAL_RELEASE === policies &&
       env.MAIL_TESTED === "yes" &&
       env.BOT_TESTED === "yes" &&
       hostedSettings()))

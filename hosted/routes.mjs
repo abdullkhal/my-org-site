@@ -138,7 +138,9 @@ export function createHandler(icons) {
           r.body = fields(form);
         }
       }
-      await session(r, s, () => {});
+      // A staging alias must stay in draft mode after the apex launches.
+      if (!edge || request.headers.get("x-piik-origin") === origin)
+        await session(r, s, () => {});
       if (edge && !enabled) {
         // Check the scoped database connection without opening closed markets.
         await gate((q) => q`select code from markets limit 1`);

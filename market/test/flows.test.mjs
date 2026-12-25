@@ -223,7 +223,11 @@ test("Registration-free enquiry requires consent and usable contact, deduplicate
     await guest.call(detail),
     /Test Visitor|visitor@example.test|Could I view/,
   );
-  await owner.call("/lead", { id: entry.id, remove: "yes" });
+  await sql`update leads set expires=now() where id=${entry.id}`;
+  await owner.call(path, null, 404);
+  await sql`select expire_contacts()`;
+  assert.equal((await sql`select from leads where id=${entry.id}`).length, 0);
+  assert.equal((await sql`select from work where lead=${entry.id}`).length, 0);
 });
 test("Guest property requests and general enquiries are staff-only and removable", async () => {
   const form = {
@@ -264,8 +268,10 @@ test("Guest property requests and general enquiries are staff-only and removable
       .length,
     0,
   );
-  for (const item of items)
-    await admin.call("/resolve-request", { id: item.id });
+  await sql`update private_requests set expires=now() where id=${items[0].id}`;
+  await sql`select expire_contacts()`;
+  assert.equal((await sql`select from private_requests where contact=${form.contact}`).length, 1);
+  await admin.call("/resolve-request", { id: items[1].id });
   assert.doesNotMatch(await admin.call("/admin"), /Near public transport/);
 });
 test("scope-specific checks and professional portfolio", async () => {
