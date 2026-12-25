@@ -1,3 +1,4 @@
+import { guestForm } from "./guest.mjs";
 import {
   access,
   markets,
@@ -235,7 +236,7 @@ async function detail(r, s) {
        ])
      : h`${p.kind === "listing" && panel("Advertiser", profile ? link(url(profile), profile.title) : "Private advertiser · PIIK inbox")}
  ${checks.map((c) => panel(c.scope, h`Checked against ${c.issuer} on ${date(c.decided)}. Expires ${date(c.expires)}. This check covers the stated scope only.`))}
- ${own ? btn(manage(p), "Manage") : u ? panel(respond, p.kind === "request" && !offers.length ? "Publish a matching property to make an offer." : form(p.kind === "question" ? "/comment" : "/enquire", [hidden("id", p.id), p.kind === "request" && select("offer", "Your matching property", Object.fromEntries(offers.map((x) => [x.id, x.title]))), memo(p.kind === "question" ? "description" : "body", "Message")], respond)) : btn("/signin", "Sign in to respond")}`
+ ${own ? btn(manage(p), "Manage") : u ? panel(respond, p.kind === "request" && !offers.length ? "Publish a matching property to make an offer." : form(p.kind === "question" ? "/comment" : "/enquire", [hidden("id", p.id), p.kind === "request" && select("offer", "Your matching property", Object.fromEntries(offers.map((x) => [x.id, x.title]))), memo(p.kind === "question" ? "description" : "body", "Message")], respond)) : ["listing", "profile"].includes(p.kind) ? guestForm(p.id) : btn("/signin", "Sign in to respond")}`
  }
  ${u && small("/save", { id: p.id }, "Save to favourites")}${["listing", "external"].includes(p.kind) && btn("/compare?ids=" + p.id, "Compare", "light")}
  ${link("/report?id=" + p.id, "Report or request a correction")}${u && !own && !ref && small("/block", { id: p.id }, "Block author")}

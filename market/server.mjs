@@ -1,3 +1,4 @@
+import { guestRoutes } from "./guest.mjs";
 import express from "express";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -186,6 +187,7 @@ authRoutes(app);
 postRoutes(app);
 opsRoutes(app);
 crmRoutes(app);
+guestRoutes(app);
 publicRoutes(app);
 formRoutes(app);
 business(app);

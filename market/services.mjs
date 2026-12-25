@@ -62,7 +62,7 @@ export async function verifyBot(
 ) {
   const message = "Complete the security check.";
   need(
-    ["/join", "/signin", "/recover"].includes(path) &&
+    ["/join", "/signin", "/recover", "/guest"].includes(path) &&
       typeof value === "string" &&
       value.length > 0 &&
       value.length <= 2048,

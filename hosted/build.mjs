@@ -72,7 +72,24 @@ try {
         assert(!val.includes('method="post"'), path);
         assert(!val.includes("cf-turnstile"));
       }
-      assets[path + suffix] = [type, val];
+      assets[path + suffix] = [
+        type,
+        html
+          ? val
+              .replace(
+                '<div class="bottom">',
+                '<div class="bottom"><a href="/guest">Guest enquiry</a>',
+              )
+              .replace(
+                "Compare costs and prepare questions for your next viewing.</p>",
+                'Compare costs and prepare questions for your next viewing.</p><a href="/guest">Make a guest enquiry</a>',
+              )
+              .replace(
+                "There are no public records in this market right now.</p>",
+                'There are no public records in this market right now.</p><a href="/guest">Make a guest enquiry</a>',
+              )
+          : val,
+      ];
       if (path === "/") assets.csp = r.headers.get("content-security-policy");
     }
   }

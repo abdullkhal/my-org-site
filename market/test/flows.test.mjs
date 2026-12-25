@@ -192,6 +192,39 @@ test("media signature, dimensions, EXIF, draft privacy and publication", async (
   );
   assert.match(await guest.call("/property/" + id), /185,000/);
 });
+test("Registration-free enquiry requires consent and usable contact, deduplicates and stays private", async () => {
+  const fields = {
+    name: "Test Visitor",
+    contact: "visitor@example.test",
+    body: "Could I view on Monday?",
+    id,
+    once: randomUUID(),
+    consent: "yes",
+  };
+  const detail = "/property/" + id;
+  assert.match(await guest.call(detail), /Enquire without an account/);
+  for (const bad of [
+    { contact: "555" },
+    { name: "" },
+    { consent: "" },
+    { website: "spam" },
+  ])
+    await guest.call("/guest", { ...fields, ...bad }, 400);
+  await guest.call("/guest", fields, 403, "https://elsewhere.test");
+  assert.equal(await guest.call("/guest", fields), "/guest/sent");
+  await guest.call("/guest", { ...fields, once: randomUUID() }, 429);
+  const [entry] =
+    await sql`select id from leads where preference=${fields.contact}`;
+  const path = "/inbox/" + entry.id;
+  assert.match(await owner.call(path), /visitor@example.test/);
+  assert.match(await owner.call(path), /Could I view on Monday/);
+  await other.call(path, null, 404);
+  assert.doesNotMatch(
+    await guest.call(detail),
+    /Test Visitor|visitor@example.test|Could I view/,
+  );
+  await owner.call("/lead", { id: entry.id, remove: "yes" });
+});
 test("scope-specific checks and professional portfolio", async () => {
   const slug = "test-" + randomUUID();
   profile = await owner.post({

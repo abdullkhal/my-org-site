@@ -1,3 +1,4 @@
+import { inbox } from "./inbox.ts";
 import { authPolicy, privateBucket } from "../market/provider-policy.mjs";
 // Server-only integration check. No request-selected upstream path or DB query.
 import postgres from "npm:postgres@3.4.7";
@@ -67,6 +68,13 @@ Deno.serve(async (request) => {
       });
     } catch {
       return Response.json({ ready: false }, { status: 503 });
+    }
+  }
+  if (request.method === "POST" && token === "STATUS_SHA256") {
+    try {
+      return await inbox(sql, await request.json());
+    } catch {
+      return new Response(null, { status: 503 });
     }
   }
   // TEST_ONLY
